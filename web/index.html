@@ -103,6 +103,13 @@
     <div class="panel">
       <h2>Scenarios</h2>
       <div class="presets" id="presets"></div>
+      <div class="presets" style="margin-top:8px">
+        <button id="scenCopy" title="Copy a link encoding device, era and all bias sliders">Copy share link</button>
+        <button id="scenSave" title="Download scenario as JSON">Save scenario</button>
+        <button id="scenLoad" title="Load scenario JSON">Load scenario</button>
+        <input type="file" id="scenFile" accept=".json,application/json" style="display:none">
+      </div>
+      <p class="note" id="scenNote"></p>
       <p class="note">Abuse tests push the stress ratios in the failure panel past 1.0.
         Nothing here can hurt your hardware — the junction that melts is simulated.</p>
     </div>
@@ -1472,6 +1479,21 @@ function drawDD(){
   ctx.fillText(fmt(lo), bx+bw+5, padT+plotH);
 }
 
+const SCEN_KEYS=["dev","era","v","vc","temp","doping","geom","light","hours","esd","dvdt"];
+function scenQuery(){
+  return SCEN_KEYS.map(k=>k+"="+encodeURIComponent(state[k])).join("&");
+}
+function applyScenario(obj){
+  for(const k of SCEN_KEYS){
+    const val=parseFloat(obj[k]);
+    if(isFinite(val)) state[k]=val;
+  }
+  state.dev=Math.max(0,Math.min(9,Math.round(state.dev)));
+  state.era=Math.max(0,Math.min(6,Math.round(state.era)));
+  document.querySelectorAll("#devGrid button").forEach((b,i)=>b.classList.toggle("on",i===state.dev));
+  $("era").value=state.era;
+  syncSliders(); presets(); scheduleSim();
+}
 async function init(){
   const grid=$("devGrid");
   DEVICES.forEach((dev,i)=>{
@@ -1536,6 +1558,34 @@ async function init(){
     $("ddRmainV").textContent=fmtR(Math.pow(10,parseFloat($("ddRmain").value)));
     $("ddRctrlV").textContent=fmtR(Math.pow(10,parseFloat($("ddRctrl").value)));
   }));
+  $("scenCopy").addEventListener("click",async()=>{
+    const url=location.origin+location.pathname+"#"+scenQuery();
+    try{ await navigator.clipboard.writeText(url); $("scenNote").textContent="Share link copied: "+url; }
+    catch(e){ $("scenNote").textContent="Share link: #"+scenQuery(); }
+    history.replaceState(null,"","#"+scenQuery());
+  });
+  $("scenSave").addEventListener("click",()=>{
+    const obj={format:"semiconductor-scenario",version:1};
+    for(const k of SCEN_KEYS) obj[k]=state[k];
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:"application/json"}));
+    a.download="semiconductor-scenario.json"; a.click();
+  });
+  $("scenLoad").addEventListener("click",()=>$("scenFile").click());
+  $("scenFile").addEventListener("change",e=>{
+    const f=e.target.files[0]; if(!f) return;
+    f.text().then(txt=>{
+      try{ applyScenario(JSON.parse(txt)); $("scenNote").textContent="Scenario loaded."; }
+      catch(err){ $("scenNote").textContent="Could not parse scenario file."; }
+    });
+  });
+  if(location.hash.length>1){
+    const obj={};
+    for(const part of location.hash.slice(1).split("&")){
+      const [k,val]=part.split("="); if(k) obj[k]=decodeURIComponent(val||"");
+    }
+    if("dev" in obj || "era" in obj) applyScenario(obj);
+  }
   await initWasm();
   syncSliders(); presets();
   await runSim();
