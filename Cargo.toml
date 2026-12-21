@@ -1,6 +1,6 @@
 [package]
 name = "semiconductor"
-version = "0.22.0"
+version = "0.23.0"
 edition = "2021"
 description = "Interactive semiconductor device physics simulator: one Rust core for desktop and browser (WASM)"
 license = "MIT"

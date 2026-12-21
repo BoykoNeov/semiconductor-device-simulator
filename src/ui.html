@@ -87,7 +87,7 @@
 <main>
   <section>
     <div class="presets"><button id="tourBtn" title="Guided tour of the six sections">▶ Guided tour</button></div>
-    <div id="tourBox" style="display:none;position:sticky;top:8px;z-index:50;background:#16213a;border:1px solid #57c7ff;border-radius:10px;padding:12px 14px;margin:10px 0">
+    <div id="tourBox" style="display:none;position:fixed;left:12px;right:12px;bottom:12px;max-width:720px;margin:0 auto;z-index:50;box-shadow:0 8px 30px rgba(0,0,0,.5);background:#16213a;border:1px solid #57c7ff;border-radius:10px;padding:12px 14px;margin:10px 0">
       <div id="tourText" style="font-size:14px;line-height:1.45"></div>
       <div class="presets" style="margin-top:8px">
         <button id="tourBack">← Back</button>
@@ -240,6 +240,7 @@
         <button data-k="7">SRAM cell</button>
         <button data-k="8">DRAM + sense amp</button>
         <button data-k="9">Flash cell</button>
+        <button data-k="10">CMOS latch-up</button>
         <button id="circRun">▶ Run circuit</button>
         <span class="note" id="circStatus"></span>
       </div>
@@ -1201,7 +1202,7 @@ async function runDD(force=false){
 // ---------------- circuit mode ----------------
 let circKind = 0;
 const CIRC_NAMES = ["Half-wave rectifier","Full-wave bridge","CMOS inverter (VTC)",
-  "Common-emitter amplifier","Common-source amplifier","Ring oscillator (5 stages)","NAND gate (VTC, B=1)","SRAM cell (butterfly + SNM)","DRAM 1T1C + sense amplifier","Floating-gate flash (FN program/erase)"];
+  "Common-emitter amplifier","Common-source amplifier","Ring oscillator (5 stages)","NAND gate (VTC, B=1)","SRAM cell (butterfly + SNM)","DRAM 1T1C + sense amplifier","Floating-gate flash (FN program/erase)","CMOS latch-up (parasitic PNPN)"];
 function circLabels(){
   $("circAmpV").textContent = parseFloat($("circAmp").value).toFixed(1)+" V";
   $("circFreqV").textContent = $("circFreq").value+" Hz";
@@ -1239,6 +1240,9 @@ async function runCircuit(){
     else if(circKind===5) stats += "frequency <b>"+fmtFreq(o.gain)+"</b> · period "+fmtTime(o.ripple)+
       " · stage delay <b>"+fmtTime(o.vth)+"</b> · P<sub>supply</sub> "+(o.pSupply*1000).toPrecision(3)+
       " mW · C<sub>node</sub> "+(o.rEff*1e15).toPrecision(3)+" fF — switch eras to see delay scaling";
+    else if(circKind===10) stats += "trigger I<sub>inj</sub> <b>"+fmtI(o.ripple)+"</b> (R<sub>well</sub> "+o.pSupply.toFixed(0)+" Ω, 0.7 V/R<sub>w</sub>)"+
+      " · α<sub>pnp</sub>+α<sub>npn</sub>="+o.gain.toFixed(2)+" (>1 regenerates)"+
+      " · latched: V<sub>hold</sub> "+o.vth.toFixed(1)+" V, supply current <b>"+fmtI(o.pLoad)+"</b> until power removed";
     else if(circKind===9) stats += "program window ΔV<sub>th</sub> <b>"+o.ripple.toFixed(2)+" V</b>"+
       " · FN field "+o.vth.toFixed(1)+" MV/cm (8 nm tunnel oxide, coupling 0.6, V<sub>cg</sub> "+o.vAvg.toFixed(0)+" V)"+
       " · retention ≈ <b>"+(o.pLoad>=1?o.pLoad.toFixed(0)+" years":(o.pLoad*365).toFixed(0)+" days")+"</b>"+
@@ -1281,10 +1285,10 @@ function drawCircuit(o){
   const c=$("circCanvas"),ctx=c.getContext("2d"),W=c.width,H=c.height;
   ctx.clearRect(0,0,W,H);
   const padL=70,padR=24,padT=24,padB=36,pw=W-padL-padR,ph=H-padT-padB;
-  const xArr = (circKind===2||circKind===6||circKind===7) ? o.vin : o.t;
+  const xArr = (circKind===2||circKind===6||circKind===7) ? o.vin : circKind===10 ? o.t.map(x=>Math.log10(x)) : o.t;
   let xLo=Math.min(...xArr), xHi=Math.max(...xArr);
   let yLo=0,yHi=0;
-  for(const v of o.vin){yLo=Math.min(yLo,v);yHi=Math.max(yHi,v);}
+  if(circKind!==10) for(const v of o.vin){yLo=Math.min(yLo,v);yHi=Math.max(yHi,v);}
   for(const v of o.vout){yLo=Math.min(yLo,v);yHi=Math.max(yHi,v);}
   if(circKind>=3){ yLo=Math.min(yLo,o.vAvg-1); yHi=Math.max(yHi,o.vAvg+1); }
   const px=x=>padL+pw*(x-xLo)/Math.max(1e-12,xHi-xLo);
@@ -1295,7 +1299,7 @@ function drawCircuit(o){
   ctx.fillStyle="#c9d6f2";ctx.font="12px system-ui";
   ctx.fillText(yHi.toFixed(1)+" V",8,py(yHi)+4);
   ctx.fillText(yLo.toFixed(1)+" V",8,py(yLo)+4);
-  ctx.fillText((circKind===2||circKind===6||circKind===7)?"Vin (V)":"time →",padL+pw-60,H-12);
+  ctx.fillText((circKind===2||circKind===6||circKind===7)?"Vin (V)":circKind===10?"log10 Iinj (A) →":"time →",padL+pw-90,H-12);
   const series=(arr,color,label,ly)=>{
     ctx.strokeStyle=color;ctx.lineWidth=2.4;ctx.beginPath();
     for(let k=0;k<arr.length;k++){
@@ -1312,8 +1316,8 @@ function drawCircuit(o){
     }
     ctx.stroke();ctx.lineWidth=1;ctx.fillStyle="#ff7ab6";
     ctx.fillText("mirrored VTC (butterfly)",padL+10,padT+16);
-  } else if(circKind!==2&&circKind!==6) series(o.vin,"#8fa3c8",circKind===5?"node 0":circKind===8?"BL":circKind===9?"ΔVth program":"Vin",padT+16);
-  series(o.vout,"#57c7ff",(circKind===2||circKind===6)?"Vout (VTC)":circKind===5?"node 1":circKind===7?"inverter VTC":circKind===8?"BLB":circKind===9?"ΔVth erase":"Vout",padT+34);
+  } else if(circKind!==2&&circKind!==6&&circKind!==10) series(o.vin,"#8fa3c8",circKind===5?"node 0":circKind===8?"BL":circKind===9?"ΔVth program":circKind===10?"Iinj (mA, log)":"Vin",padT+16);
+  series(o.vout,"#57c7ff",(circKind===2||circKind===6)?"Vout (VTC)":circKind===5?"node 1":circKind===7?"inverter VTC":circKind===8?"BLB":circKind===9?"ΔVth erase":circKind===10?"Vsupply node":"Vout",padT+34);
 }
 // ---------------- transient DD ----------------
 let ddTran = null;
@@ -1566,6 +1570,7 @@ async function init(){
       circKind=parseInt(b.dataset.k);
       document.querySelectorAll("#circTabs button[data-k]").forEach(x=>x.classList.toggle("on",x===b));
       if(circKind===9){ $("circAmp").value = 18; }
+      else if(circKind===10){ $("circAmp").value = state.era>=5?3.3:5; }
       else if(circKind===2||circKind===5||circKind===6||circKind===7||circKind===8){ $("circAmp").value = state.era>=5?1:5; }
       if(circKind>=3){ $("circFreq").value = 1000; }
       circLabels(); runCircuit();
@@ -1643,6 +1648,7 @@ init();
     "7":"SRAM butterfly curves, SNM, write + read-disturb margins",
     "8":"DRAM 1T1C charge sharing + sense-amplifier latch",
     "9":"Floating-gate flash: Fowler-Nordheim program/erase, retention",
+    "10":"CMOS latch-up: parasitic thyristor trigger vs injection current",
   };
   document.querySelectorAll("[data-k]").forEach(b=>{ if(HELP[b.dataset.k]) b.title=HELP[b.dataset.k]; });
   const PRESET=["1N4148: geometry x4, model lands on datasheet points",

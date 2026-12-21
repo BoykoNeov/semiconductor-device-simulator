@@ -175,7 +175,7 @@ fn main() {
             let kind_name = args.windows(2).find(|w| w[0] == "--kind")
                 .map(|w| w[1].as_str()).unwrap_or("rectifier");
             let kind = match kind_name {
-                "bridge" => 1, "inverter" => 2, "ce" => 3, "cs" => 4, "ring" => 5, "nand" => 6, "sram" => 7, "dram" => 8, "flash" => 9, _ => 0,
+                "bridge" => 1, "inverter" => 2, "ce" => 3, "cs" => 4, "ring" => 5, "nand" => 6, "sram" => 7, "dram" => 8, "flash" => 9, "latchup" => 10, _ => 0,
             };
             let o = solve_circuit(&CircuitParams {
                 kind, device: inp.device, era: inp.era,

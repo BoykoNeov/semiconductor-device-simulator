@@ -191,3 +191,13 @@ fn flash_endurance_window_closure() {
     assert!(o.i_dev[2] > 2.0 && o.i_dev[2] < o.v_ripple, "window@100k {}", o.i_dev[2]);
     assert!(o.i_dev[3] > o.i_dev[4] && o.i_dev[4] > 0.3, "retention degrades");
 }
+
+#[test]
+fn latchup_trigger_by_era() {
+    let old = solve_circuit(&cp(10, 6, 3, 5.0, 0.0));
+    let modern = solve_circuit(&cp(10, 6, 6, 3.3, 0.0));
+    assert!(old.v_ripple > 0.0005 && old.v_ripple < 0.005, "Itrig era3 {}", old.v_ripple);
+    assert!(modern.v_ripple > old.v_ripple * 3.0, "epi raises trigger");
+    assert!(*old.vout.last().unwrap() < 1.5, "latched clamp");
+    assert!(old.vout[0] > 4.9, "unlatched at low injection");
+}

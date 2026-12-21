@@ -83,7 +83,8 @@ pub fn solve_circuit(p: &CircuitParams) -> CircuitOutput {
         6 => nand_gate(p),
         7 => sram_cell(p),
         8 => dram_cell(p),
-        _ => flash_cell(p),
+        9 => flash_cell(p),
+        _ => latchup_cell(p),
     }
 }
 
@@ -742,6 +743,53 @@ fn flash_cell(p: &CircuitParams) -> CircuitOutput {
         efficiency: if dv_p > 2.0 { 1.0 } else { 0.0 },
         vth_inv: alpha * v_prog / tox_cm / 1.0e6,
         r_eff: tox_cm,
+    }
+}
+
+
+/// CMOS latch-up: parasitic PNPN (PMOS source / n-well / p-substrate /
+/// NMOS source). Injected current flowing through well resistance Rw
+/// forward-biases the parasitic emitter when Iinj*Rw > ~0.7 V; if the
+/// alpha sum exceeds 1 the thyristor regenerates and clamps the
+/// supply at Vhold ~1.2 V until power is removed. Epi/modern eras
+/// have lower Rw, so trigger current rises. Sweep log Iinj.
+/// Stats: v_ripple = Itrig (A), vth_inv = Vhold, gain = alpha sum,
+/// p_load_w = latched supply current, efficiency = latched at max inj.
+fn latchup_cell(p: &CircuitParams) -> CircuitOutput {
+    let vdd = if p.amp > 0.5 { p.amp } else { 5.0 };
+    let rw = [2000.0, 1500.0, 1000.0, 600.0, 300.0, 150.0, 100.0][p.era.min(6)];
+    let alpha_sum = [1.6, 1.5, 1.4, 1.3, 1.2, 1.15, 1.1][p.era.min(6)];
+    let i_trig = 0.7 / rw;
+    let v_hold = 1.2;
+    let r_supply = 10.0;
+    let steps = 360usize;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    for k in 0..=steps {
+        let log_i = -6.0 + 4.0 * k as f64 / steps as f64; // 1uA..10mA
+        let i_inj = 10f64.powf(log_i);
+        // Smooth regeneration transition around Itrig.
+        let f = 1.0 / (1.0 + (-(i_inj / i_trig).ln() * 8.0).exp());
+        let v_node = vdd + f * (v_hold - vdd);
+        let i_supply = i_inj + f * (vdd - v_hold).max(0.0) / r_supply;
+        t.push(i_inj);
+        vin.push(i_inj * 1000.0); // mA
+        vout.push(v_node);
+        idev.push(i_supply);
+    }
+    CircuitOutput {
+        kind: 10,
+        t,
+        vin,
+        vout,
+        i_dev: idev,
+        v_avg: vdd,
+        v_ripple: i_trig,
+        gain: alpha_sum,
+        p_load_w: (vdd - v_hold).max(0.0) / r_supply,
+        p_supply_w: rw,
+        efficiency: if alpha_sum > 1.0 { 1.0 } else { 0.0 },
+        vth_inv: v_hold,
+        r_eff: rw,
     }
 }
 
