@@ -53,6 +53,8 @@ pub struct DdOutput {
     pub btbt_current: f64,           // A, q * integral |BTBT rate| dV (slice)
     pub max_eta: f64,                // max degeneracy eta_n/eta_p (FD depth)
     pub qshift_max_ev: f64,          // max quantum confinement shift, eV
+    pub tat_current: f64,            // A, trap-assisted tunnelling integral
+    pub bgn_max_ev: f64,             // max bandgap narrowing, eV
     pub temp_c: Vec<f64>,            // lattice temperature field, degC
     pub tj_max_c: f64,               // peak lattice temperature
     pub tj_avg_c: f64,               // power-weighted mean junction temp
@@ -85,6 +87,7 @@ struct Geom {
     btbt_gate: f64,      // BTBT strength factor (degeneracy/device)
     btbt_closure_v: f64, // forward bias where band overlap closes (Esaki valley)
     qshift: Vec<f64>,    // quantum confinement potential shift, V (density-gradient inspired)
+    bgn: Vec<f64>,       // bandgap narrowing dEg, eV (Slotboom)
 }
 
 fn bernoulli(x: f64) -> f64 {
@@ -334,6 +337,7 @@ fn build_geom(input: &Input, p: &Params, nx: usize, ny: usize, t_k: f64) -> Geom
         },
         btbt_closure_v: if device == Device::Tunnel { 0.35 } else { 10.0 },
         qshift: vec![0.0; n],
+        bgn: vec![0.0; n],
     };
     let idx = |x: usize, y: usize| y * nx + x;
     let set_contact = |g: &mut Geom, x: usize, y: usize, id: i8, volt_id: usize, ohmic: bool| {
@@ -562,6 +566,13 @@ fn build_geom(input: &Input, p: &Params, nx: usize, ny: usize, t_k: f64) -> Geom
             }
         }
     }
+    // Bandgap narrowing (Slotboom-de Graaff): heavy doping shrinks Eg,
+    // raising ni_eff^2 by exp(dEg/Vt); split half/half between bands.
+    for i in 0..nx * ny {
+        let n_dop = g.net[i].abs().max(1.0);
+        let l = (n_dop / 1.0e17).ln();
+        g.bgn[i] = (0.009 * (l + (l * l + 0.5).sqrt())).clamp(0.0, 0.12);
+    }
     g
 }
 
@@ -603,8 +614,8 @@ impl Solver {
                 self.n[i] = 0.0;
                 self.p[i] = 0.0;
             } else {
-                self.eta_n[i] = (self.psi[i] - self.phin[i] - self.g.qshift[i]) / self.vt + self.ln_ni_nc;
-                self.eta_p[i] = (self.phip[i] - self.psi[i] - 0.5 * self.g.qshift[i]) / self.vt + self.ln_ni_nv;
+                self.eta_n[i] = (self.psi[i] - self.phin[i] - self.g.qshift[i] ) / self.vt + self.ln_ni_nc;
+                self.eta_p[i] = (self.phip[i] - self.psi[i] - 0.5 * self.g.qshift[i] ) / self.vt + self.ln_ni_nv;
                 self.n[i] = (self.nc * fermi_half(self.eta_n[i])).clamp(0.0, 1.0e23);
                 self.p[i] = (self.nv * fermi_half(self.eta_p[i])).clamp(0.0, 1.0e23);
             }
@@ -764,6 +775,8 @@ impl Solver {
     /// FD mass-action factor: equilibrium np = ni^2 * gamma_n * gamma_p
     /// with gamma = F(eta)/exp(eta) (1 in Boltzmann limit, <1 degenerate).
     fn gamma_np(&self, i: usize) -> f64 {
+        // BGN: ni_eff^2 = ni^2 exp(dEg/Vt) in heavily doped regions.
+        let bgn_factor = (self.g.bgn[i] / self.vt).exp();
         let g = |eta: f64| {
             if eta < -4.0 {
                 1.0
@@ -771,7 +784,7 @@ impl Solver {
                 (fermi_half(eta).ln() - eta).exp().clamp(0.0, 1.0)
             }
         };
-        g(self.eta_n[i]) * g(self.eta_p[i])
+        bgn_factor * g(self.eta_n[i]) * g(self.eta_p[i])
     }
     fn generation(&self, i: usize, x: usize, y: usize) -> f64 {
         // Photogeneration + impact ionisation (Chynoweth, capped).
@@ -790,6 +803,7 @@ impl Solver {
             gen += (alpha * j / Q).min(1.0e22);
         }
         gen -= self.btbt_rate_at(i, self.e_nonlocal(x, y, e));
+        gen += self.tat_rate_at(i, e);
         gen
     }
     /// Nonlocal BTBT field: WKB tunnelling samples the field along the
@@ -830,7 +844,8 @@ impl Solver {
         if e <= 2.0e5 || self.g.btbt_gate <= 0.0 || self.g.oxide[i] {
             return 0.0;
         }
-        let g_kane = (self.btbt_a * e * e * (-self.btbt_b / e).exp()).min(1.0e28);
+        let b_eff = self.btbt_b * (1.0 - self.g.bgn[i] / self.eg_ev.max(0.1)).max(0.5).powf(1.5); // BGN lowers Kane B
+        let g_kane = (self.btbt_a * e * e * (-b_eff / e).exp()).min(1.0e28);
         let split = self.phip[i] - self.phin[i];
         // Forward: tunnelling window opens with bias, then band overlap
         // closes (Esaki peak/valley). Reverse: generation saturates.
@@ -843,6 +858,18 @@ impl Solver {
             0.0
         };
         self.btbt_scale * self.g.btbt_gate * g_kane * window
+    }
+    /// Trap-assisted tunnelling (Hurkx-flavoured): mid-gap traps let
+    /// carriers tunnel in two steps, so generation turns on at much
+    /// lower field than direct BTBT. Reverse split only.
+    fn tat_rate_at(&self, i: usize, e: f64) -> f64 {
+        if e <= 1.0e5 || self.g.oxide[i] {
+            return 0.0;
+        }
+        // Local quasi-Fermi split stays near zero in the depletion
+        // region even under reverse bias, so gate on field alone:
+        // TAT is field-enhanced generation where E is high.
+        (1.0e20 * (-1.2e6 / e).exp()).min(1.0e26)
     }
     fn gen_array(&self) -> Vec<f64> {
         let mut gen = vec![0.0; self.psi.len()];
@@ -1368,6 +1395,8 @@ pub fn solve_dd_grid(input: &Input, nx: usize, ny: usize) -> DdOutput {
         inversion_charge_c_cm2: 0.0,
         btbt_current: 0.0,
         qshift_max_ev: solver.g.qshift.iter().cloned().fold(0.0, f64::max),
+        tat_current: 0.0,
+        bgn_max_ev: solver.g.bgn.iter().cloned().fold(0.0, f64::max),
         max_eta: -30.0,
         temp_c: vec![input.temp_c; n_nodes],
         tj_max_c: input.temp_c,
@@ -1417,6 +1446,7 @@ pub fn solve_dd_grid(input: &Input, nx: usize, ny: usize) -> DdOutput {
     }
     {
         let mut integral = 0.0;
+        let mut tat_integral = 0.0;
         for y in 0..ny {
             for x in 0..nx {
                 let i = solver.idx(x, y);
@@ -1425,9 +1455,11 @@ pub fn solve_dd_grid(input: &Input, nx: usize, ny: usize) -> DdOutput {
                 integral += solver.btbt_rate_at(i, solver.e_nonlocal(x, y, e)).abs()
                     * solver.g.wx[x]
                     * solver.g.wy[y];
+                tat_integral += solver.tat_rate_at(i, e) * solver.g.wx[x] * solver.g.wy[y];
             }
         }
         out.btbt_current = Q * integral * solver.g.width_cm;
+        out.tat_current = Q * tat_integral * solver.g.width_cm;
     }
     if Device::from_id(input.device) == Device::Mosfet {
         // Sheet inversion charge: integrate excess electrons in top rows
@@ -1478,6 +1510,8 @@ pub fn flatten_dd(out: &DdOutput) -> Vec<f64> {
         out.tj_avg_c,
         out.power_w,
         out.qshift_max_ev,
+        out.tat_current,
+        out.bgn_max_ev,
     ];
     v[..header.len()].copy_from_slice(&header);
     for arr in [

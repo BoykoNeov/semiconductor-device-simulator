@@ -1132,7 +1132,7 @@ function decodeDD(flat){
     iOther:flat[6], converged:flat[7]>0.5, residual:flat[8], iters:flat[9]|0,
     contErr:flat[10], vMain:flat[11], vCtrl:flat[12], clamped:flat[13]>0.5,
     emax:flat[14], qinv:flat[15], btbt:flat[16]||0, maxEta:flat[17]||0,
-    tjMax:flat[18]||0, tjAvg:flat[19]||0, powerW:flat[20]||0, qshift:flat[21]||0};
+    tjMax:flat[18]||0, tjAvg:flat[19]||0, powerW:flat[20]||0, qshift:flat[21]||0, tat:flat[22]||0, bgn:flat[23]||0};
   let i = 32; const take = () => { const a = flat.slice(i,i+n); i+=n; return a; };
   o.psi=take(); o.logn=take(); o.logp=take(); o.efield=take(); o.logj=take();
   o.jx=take(); o.jy=take(); o.temp=take();
@@ -1168,7 +1168,7 @@ async function runDD(force=false){
       " (residual "+o.residual.toExponential(1)+" V, "+o.iters+" Gummel iters, "+ms+" ms)"+
       " · E<sub>max</sub> "+o.emax.toFixed(0)+" kV/cm"+
       " · <b>T<sub>j</sub> "+o.tjAvg.toFixed(1)+" °C</b> (max "+o.tjMax.toFixed(1)+
-      ", P "+(o.powerW*1000).toFixed(2)+" mW, electrothermal)"+(o.qshift>0.001?" · quantum ΔE "+(o.qshift*1000).toFixed(0)+" meV":"")+
+      ", P "+(o.powerW*1000).toFixed(2)+" mW, electrothermal)"+(o.qshift>0.001?" · quantum ΔE "+(o.qshift*1000).toFixed(0)+" meV":"")+(o.bgn>0.005?" · BGN ΔEg "+(o.bgn*1000).toFixed(0)+" meV":"")+(o.tat>1e-12?" · TAT ∫ "+fmtI(o.tat):"")+
       (o.qinv>0 ? " · Q<sub>inv</sub> "+o.qinv.toExponential(2)+" C/cm²" : "")+
       (o.btbt>1e-12 ? " · <b>nonlocal BTBT ∫ = "+fmtI(o.btbt)+"</b>" : "")+
       (o.maxEta>-2 ? " · degeneracy η<sub>max</sub> "+o.maxEta.toFixed(1) : "")+

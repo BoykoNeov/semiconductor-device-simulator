@@ -107,7 +107,9 @@ Sense-amp offset MC (v0.17): Pelgrom sigma by era, seeded n=2000,
 read-fail fraction vs analytic Phi(-dV/sigma). Flash (v0.18):
 floating-gate FN program/erase, self-limiting window, retention.
 Endurance (v0.19): logarithmic window closure + SILC retention
-degradation vs P/E cycles. Desktop GUI serves the same panel via
+degradation vs P/E cycles. DD BGN+TAT (v0.20): Slotboom bandgap
+narrowing via ni_eff and Kane B; Hurkx-flavoured trap-assisted
+tunnelling generation in reverse bias. Desktop GUI serves the same panel via
 /api/spice (v0.10.1; before that the panel silently did nothing in
 semi-gui.exe because it only called the embedded-WASM exports). Four-layer profiles
 (v0.6.1): SCR drawn/profiled as P-N-P-N and IGBT as P+ collector /

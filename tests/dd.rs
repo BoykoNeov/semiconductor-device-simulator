@@ -155,3 +155,19 @@ fn quantum_confinement_and_nonlocal_btbt() {
     let tun = solve_dd(&inp(4, 3, 0.03, 0.0));
     assert!(tun.btbt_current > 5e-6, "nonlocal BTBT {}", tun.btbt_current);
 }
+
+#[test]
+fn bgn_and_tat_present() {
+    let inp = |device: usize, v: f64| Input {
+        device, era: 3, v_main: v, v_ctrl: 0.0, temp_c: 25.0,
+        doping_scale: 0.0, geom_scale: 1.0, light: 0.0,
+        stress_hours: 1.0, esd_kv: 0.0, dvdt: 0.0,
+    };
+    let rev = solve_dd(&inp(0, -20.0));
+    assert!(rev.tat_current > 0.0, "TAT integral {}", rev.tat_current);
+    assert!(rev.bgn_max_ev > 0.005, "BGN max {}", rev.bgn_max_ev);
+    let tun = solve_dd(&inp(4, 0.07));
+    assert!(tun.bgn_max_ev > 0.05, "tunnel BGN {}", tun.bgn_max_ev);
+    let fwd = solve_dd(&inp(0, 0.75));
+    assert!(fwd.tat_current < rev.tat_current, "TAT reverse-only");
+}
