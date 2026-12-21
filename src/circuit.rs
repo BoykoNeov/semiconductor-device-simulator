@@ -1,0 +1,782 @@
+//! Circuit mode: working circuits built from the compact device models.
+//! Each circuit solves its node equations by Newton iteration (numeric
+//! Jacobian) with backward-Euler capacitors, so the device inside the
+//! circuit is the same model as the device panels (same era physics).
+//!
+//! Kinds: 0 half-wave rectifier, 1 full-wave bridge rectifier,
+//! 2 CMOS inverter (VTC + transient), 3 common-emitter BJT amplifier,
+//! 4 common-source MOSFET amplifier.
+
+use crate::{currents, params, simulate, Input};
+
+pub struct CircuitOutput {
+    pub kind: usize,
+    pub t: Vec<f64>,        // s (or Vin for inverter VTC in `vin`)
+    pub vin: Vec<f64>,
+    pub vout: Vec<f64>,
+    pub i_dev: Vec<f64>,    // A, main device current
+    pub v_avg: f64,
+    pub v_ripple: f64,      // peak-peak over last cycle
+    pub gain: f64,          // small-signal / VTC max slope (signed)
+    pub p_load_w: f64,
+    pub p_supply_w: f64,
+    pub efficiency: f64,    // p_load / p_supply (rectifiers)
+    pub vth_inv: f64,       // inverter switching threshold / amp bias Vout
+    pub r_eff: f64,         // effective load/collector/drain resistor used
+}
+
+fn dev_current(device: usize, era: usize, v: f64, vc: f64, temp_c: f64) -> (f64, f64) {
+    let inp = Input {
+        device,
+        era,
+        v_main: v,
+        v_ctrl: vc,
+        temp_c,
+        ..Default::default()
+    };
+    // Lightweight path: compact currents at ambient temperature (no
+    // electrothermal loop / profiles) — Newton needs thousands of calls.
+    let prm = params(&inp);
+    let c = currents(&inp, &prm, temp_c + 273.15);
+    (c.i_main, c.i_ctrl)
+}
+
+/// Newton solve of f(x)=0, numeric derivative, damped.
+fn newton1<F: Fn(f64) -> f64>(f: F, mut x: f64) -> f64 {
+    for _ in 0..60 {
+        let fx = f(x);
+        if fx.abs() < 1.0e-13 {
+            break;
+        }
+        let h = 1.0e-6 * (1.0 + x.abs());
+        let d = (f(x + h) - fx) / h;
+        if d.abs() < 1.0e-18 {
+            break;
+        }
+        let step = (fx / d).clamp(-2.0, 2.0);
+        x -= step;
+        if step.abs() < 1.0e-10 {
+            break;
+        }
+    }
+    x
+}
+
+pub struct CircuitParams {
+    pub kind: usize,
+    pub device: usize,
+    pub era: usize,
+    pub amp: f64,    // AC amplitude / Vdd / Vcc depending on kind
+    pub freq: f64,   // Hz
+    pub r_load: f64, // ohm
+    pub c_filt: f64, // F (0 = none)
+    pub temp_c: f64,
+}
+
+pub fn solve_circuit(p: &CircuitParams) -> CircuitOutput {
+    match p.kind {
+        0 | 1 => rectifier(p),
+        2 => inverter(p),
+        3 => ce_amplifier(p),
+        4 => cs_amplifier(p),
+        5 => ring_oscillator(p),
+        6 => nand_gate(p),
+        7 => sram_cell(p),
+        8 => dram_cell(p),
+        _ => flash_cell(p),
+    }
+}
+
+fn rectifier(p: &CircuitParams) -> CircuitOutput {
+    // Diode-like device from selection, else PN diode.
+    let dev = if p.device <= 4 { p.device } else { 0 };
+    let bridge = p.kind == 1;
+    let n_diodes = if bridge { 2.0 } else { 1.0 };
+    let cycles = 4.0;
+    let n = 480usize;
+    let period = 1.0 / p.freq.max(1.0);
+    let dt = cycles * period / n as f64;
+    let mut vout = 0.0f64;
+    let (mut t, mut vin, mut vo, mut idev) = (vec![], vec![], vec![], vec![]);
+    let (mut e_load, mut e_supply) = (0.0, 0.0);
+    for k in 0..=n {
+        let tk = k as f64 * dt;
+        let vs = p.amp * (2.0 * std::f64::consts::PI * p.freq * tk).sin();
+        let v_prev = vout;
+        // KCL at output node: I_diode((|vs|-vout)/n_diodes) [bridge] or
+        // I_diode(vs-vout) [half-wave] = vout/R + C dvout/dt
+        let f = |v: f64| {
+            let vd = if bridge {
+                (vs.abs() - v) / n_diodes
+            } else {
+                vs - v
+            };
+            let (i_d, _) = dev_current(dev, p.era, vd, 0.0, p.temp_c);
+            i_d - v / p.r_load - p.c_filt * (v - v_prev) / dt
+        };
+        vout = newton1(f, vout);
+        let vd = if bridge { (vs.abs() - vout) / n_diodes } else { vs - vout };
+        let (i_d, _) = dev_current(dev, p.era, vd, 0.0, p.temp_c);
+        t.push(tk);
+        vin.push(vs);
+        vo.push(vout);
+        idev.push(i_d);
+        if tk > (cycles - 1.0) * period {
+            e_load += vout * vout / p.r_load * dt;
+            e_supply += (vs * i_d).abs() * dt;
+        }
+    }
+    let last: Vec<f64> = vo
+        .iter()
+        .zip(&t)
+        .filter(|(_, &tk)| tk > (cycles - 1.0) * period)
+        .map(|(&v, _)| v)
+        .collect();
+    let v_avg = last.iter().sum::<f64>() / last.len().max(1) as f64;
+    let v_ripple = last.iter().fold(f64::MIN, |a, &v| a.max(v))
+        - last.iter().fold(f64::MAX, |a, &v| a.min(v));
+    let p_load = e_load / period;
+    let p_supply = e_supply / period;
+    CircuitOutput {
+        kind: p.kind,
+        t,
+        vin,
+        vout: vo,
+        i_dev: idev,
+        v_avg,
+        v_ripple,
+        gain: 0.0,
+        p_load_w: p_load,
+        p_supply_w: p_supply,
+        efficiency: if p_supply > 0.0 { p_load / p_supply } else { 0.0 },
+        vth_inv: 0.0,
+        r_eff: p.r_load,
+    }
+}
+
+fn inverter(p: &CircuitParams) -> CircuitOutput {
+    // NMOS = MOSFET model; PMOS = mirrored MOSFET (Vsg, Vsd).
+    let vdd = p.amp.max(0.3);
+    let n = 240usize;
+    // VTC sweep
+    let (mut vin, mut vout, mut idev) = (vec![], vec![], vec![]);
+    let mut v_guess = vdd;
+    for k in 0..=n {
+        let vi = vdd * k as f64 / n as f64;
+        let f = |vo: f64| {
+            let (i_n, _) = dev_current(6, p.era, vo, vi, p.temp_c);
+            let (i_p, _) = dev_current(6, p.era, vdd - vo, vdd - vi, p.temp_c);
+            i_p - i_n
+        };
+        v_guess = newton1(f, v_guess);
+        let (i_n, _) = dev_current(6, p.era, v_guess, vi, p.temp_c);
+        vin.push(vi);
+        vout.push(v_guess);
+        idev.push(i_n);
+    }
+    let mut gain = 0.0f64;
+    let mut vth_inv = vdd / 2.0;
+    for k in 1..=n {
+        let slope = (vout[k] - vout[k - 1]) / (vin[k] - vin[k - 1]);
+        if slope < gain {
+            gain = slope;
+            vth_inv = vin[k];
+        }
+    }
+    CircuitOutput {
+        kind: 2,
+        t: vin.clone(),
+        vin,
+        vout,
+        i_dev: idev,
+        v_avg: vdd / 2.0,
+        v_ripple: 0.0,
+        gain,
+        p_load_w: 0.0,
+        p_supply_w: 0.0,
+        efficiency: 0.0,
+        vth_inv,
+        r_eff: 0.0,
+    }
+}
+
+fn ce_amplifier(p: &CircuitParams) -> CircuitOutput {
+    // Auto-sized bias: Rc chosen so Ic(Vbe=0.75, Vce=Vcc/2) drops Vcc/2.
+    let vcc = p.amp.max(1.0);
+    let (ic0, ib0) = dev_current(5, p.era, vcc / 2.0, 0.75, p.temp_c);
+    let ic0 = ic0.max(1.0e-9);
+    let rc = (vcc / (2.0 * ic0)).clamp(10.0, 1.0e7);
+    let re = rc / 10.0;
+    let beta = (ic0 / ib0.max(1.0e-12)).clamp(5.0, 1000.0);
+    let rb = ((vcc - 0.75) / (ic0 / beta)).clamp(100.0, 1.0e8);
+    let rin = rb / 10.0;
+    let n = 360usize;
+    let period = 1.0 / p.freq.max(1.0);
+    let (mut t, mut vin, mut vo, mut idev) = (vec![], vec![], vec![], vec![]);
+    let (mut vb, mut vc) = (0.75 + ic0 * re, vcc / 2.0);
+    for k in 0..=n {
+        let tk = 2.0 * period * k as f64 / n as f64;
+        let vac = 0.05 * (2.0 * std::f64::consts::PI * p.freq * tk).sin();
+        for _ in 0..30 {
+            let (ic, ib) = dev_current(5, p.era, vc - ic0 * re, vb - ic0 * re, p.temp_c);
+            let ve = (ic + ib) * re;
+            let f_vb = |x: f64| {
+                let (_, ibx) = dev_current(5, p.era, vc - ve, x - ve, p.temp_c);
+                (vcc - x) / rb + vac / rin - ibx
+            };
+            vb = newton1(f_vb, vb);
+            let f_vc = |x: f64| {
+                let (icx, _) = dev_current(5, p.era, x - ve, vb - ve, p.temp_c);
+                (vcc - x) / rc - icx
+            };
+            let vc_new = newton1(f_vc, vc);
+            if (vc_new - vc).abs() < 1.0e-9 { vc = vc_new; break; }
+            vc = vc_new;
+        }
+        let (ic, _) = dev_current(5, p.era, vc - ic0 * re, vb - ic0 * re, p.temp_c);
+        t.push(tk); vin.push(vac); vo.push(vc); idev.push(ic);
+    }
+    let v_avg = vo.iter().sum::<f64>() / vo.len() as f64;
+    let vpp_out = vo.iter().fold(f64::MIN, |a, &v| a.max(v))
+        - vo.iter().fold(f64::MAX, |a, &v| a.min(v));
+    CircuitOutput {
+        kind: 3, t, vin, vout: vo, i_dev: idev,
+        v_avg, v_ripple: vpp_out, gain: -vpp_out / 0.1,
+        p_load_w: 0.0, p_supply_w: 0.0, efficiency: 0.0,
+        vth_inv: v_avg, r_eff: rc,
+    }
+}
+
+fn cs_amplifier(p: &CircuitParams) -> CircuitOutput {
+    // Vdd = amp, Rd = r_load, gate bias swept to mid-rail by construction:
+    // choose Vg bias = Vth + 0.3 V (era vth approx from model output).
+    let vdd = p.amp.max(0.5);
+    let probe = simulate(&Input {
+        device: 6,
+        era: p.era,
+        v_main: vdd / 2.0,
+        v_ctrl: vdd / 2.0,
+        temp_c: p.temp_c,
+        ..Default::default()
+    });
+    let vg_bias = probe.vbi_or_vth + 0.35;
+    let (id0, _) = dev_current(6, p.era, vdd / 2.0, vg_bias, p.temp_c);
+    let rd = (vdd / (2.0 * id0.max(1.0e-12))).clamp(10.0, 1.0e8);
+    let n = 360usize;
+    let period = 1.0 / p.freq.max(1.0);
+    let (mut t, mut vin, mut vo, mut idev) = (vec![], vec![], vec![], vec![]);
+    let mut vd = vdd / 2.0;
+    for k in 0..=n {
+        let tk = 2.0 * period * k as f64 / n as f64;
+        let vac = 0.05 * (2.0 * std::f64::consts::PI * p.freq * tk).sin();
+        let vg = vg_bias + vac;
+        let f = |x: f64| {
+            let (id, _) = dev_current(6, p.era, x, vg, p.temp_c);
+            (vdd - x) / rd - id
+        };
+        vd = newton1(f, vd);
+        let (id, _) = dev_current(6, p.era, vd, vg, p.temp_c);
+        t.push(tk);
+        vin.push(vac);
+        vo.push(vd);
+        idev.push(id);
+    }
+    let v_avg = vo.iter().sum::<f64>() / vo.len() as f64;
+    let vpp_out = vo.iter().fold(f64::MIN, |a, &v| a.max(v))
+        - vo.iter().fold(f64::MAX, |a, &v| a.min(v));
+    CircuitOutput {
+        kind: 4,
+        t,
+        vin,
+        vout: vo,
+        i_dev: idev,
+        v_avg,
+        v_ripple: vpp_out,
+        gain: -vpp_out / 0.1,
+        p_load_w: 0.0,
+        p_supply_w: 0.0,
+        efficiency: 0.0,
+        vth_inv: v_avg,
+        r_eff: rd,
+    }
+}
+
+
+/// Node capacitance per inverter stage: gate cap of next stage (fanout 1)
+/// plus self/drain cap, from the compact model's capacitance estimate.
+fn node_cap_f(p: &CircuitParams, vdd: f64) -> f64 {
+    let probe = simulate(&Input {
+        device: 6,
+        era: p.era,
+        v_main: vdd / 2.0,
+        v_ctrl: vdd / 2.0,
+        temp_c: p.temp_c,
+        ..Default::default()
+    });
+    (2.0 * probe.capacitance_pf * 1.0e-12).max(1.0e-18)
+}
+
+fn inv_currents(p: &CircuitParams, vdd: f64, vin: f64, vout: f64) -> (f64, f64) {
+    let (i_n, _) = dev_current(6, p.era, vout, vin, p.temp_c);
+    let (i_p, _) = dev_current(6, p.era, vdd - vout, vdd - vin, p.temp_c);
+    (i_n, i_p)
+}
+
+/// Ring oscillator: N (odd) CMOS inverters in a loop, backward-Euler
+/// node capacitors, Gauss-Seidel Newton per step. Stats reuse fields:
+/// gain = frequency Hz, v_ripple = period s, vth_inv = stage delay s,
+/// p_supply_w = average supply power, r_eff = node cap F.
+fn ring_oscillator(p: &CircuitParams) -> CircuitOutput {
+    let vdd = p.amp.max(0.3);
+    let stages = 5usize;
+    let c_node = node_cap_f(p, vdd);
+    // Delay estimate for time window: tau ~ C*Vdd / I_on.
+    let (i_on, _) = dev_current(6, p.era, vdd / 2.0, vdd, p.temp_c);
+    let tau = c_node * vdd / i_on.abs().max(1.0e-12);
+    let period_est = 2.0 * stages as f64 * tau;
+    let t_end = 6.0 * period_est;
+    let n = 720usize;
+    let dt = t_end / n as f64;
+    let mut v: Vec<f64> = (0..stages)
+        .map(|i| if i % 2 == 0 { vdd } else { 0.0 })
+        .collect();
+    v[0] = vdd * 0.55; // perturb off the metastable pattern
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    let mut p_sum = 0.0;
+    for k in 0..=n {
+        let v_prev = v.clone();
+        for _ in 0..6 {
+            for i in 0..stages {
+                let vi = v[(i + stages - 1) % stages];
+                let f = |vo: f64| {
+                    let (i_n, i_p) = inv_currents(p, vdd, vi, vo);
+                    i_p - i_n - c_node * (vo - v_prev[i]) / dt
+                };
+                v[i] = newton1(f, v[i]).clamp(-0.2 * vdd, 1.2 * vdd);
+            }
+        }
+        let mut i_supply = 0.0;
+        for i in 0..stages {
+            let vi = v[(i + stages - 1) % stages];
+            let (_, i_p) = inv_currents(p, vdd, vi, v[i]);
+            i_supply += i_p.max(0.0);
+        }
+        p_sum += vdd * i_supply;
+        t.push(k as f64 * dt);
+        vin.push(v[0]);
+        vout.push(v[1]);
+        idev.push(i_supply);
+    }
+    // Period from rising crossings of node 0 through Vdd/2 (skip first).
+    let mut crossings = vec![];
+    for k in 1..vin.len() {
+        if vin[k - 1] < vdd / 2.0 && vin[k] >= vdd / 2.0 {
+            crossings.push(t[k]);
+        }
+    }
+    let period = if crossings.len() >= 2 {
+        (crossings[crossings.len() - 1] - crossings[0]) / (crossings.len() - 1) as f64
+    } else {
+        period_est
+    };
+    CircuitOutput {
+        kind: 5,
+        t,
+        vin,
+        vout,
+        i_dev: idev,
+        v_avg: vdd / 2.0,
+        v_ripple: period,
+        gain: 1.0 / period,
+        p_load_w: 0.0,
+        p_supply_w: p_sum / (n + 1) as f64,
+        efficiency: 0.0,
+        vth_inv: period / (2.0 * stages as f64),
+        r_eff: c_node,
+    }
+}
+
+/// 2-input NAND: PMOS parallel, NMOS series (mid-node solved).
+/// VTC sweep of input A with B = Vdd, plus truth-table levels in stats:
+/// gain = max VTC slope, vth_inv = switching threshold.
+fn nand_gate(p: &CircuitParams) -> CircuitOutput {
+    let vdd = p.amp.max(0.3);
+    let n = 240usize;
+    let (mut vin, mut vout, mut idev) = (vec![], vec![], vec![]);
+    let mut v_guess = vdd;
+    for k in 0..=n {
+        let va = vdd * k as f64 / n as f64;
+        let vb = vdd;
+        let f = |vo: f64| {
+            // Series NMOS: solve mid node vm: I_top(vo-vm, va-vm)=I_bot(vm, vb)
+            let vm = newton1(
+                |vm: f64| {
+                    let (i_top, _) = dev_current(6, p.era, vo - vm, va - vm, p.temp_c);
+                    let (i_bot, _) = dev_current(6, p.era, vm, vb, p.temp_c);
+                    i_top - i_bot
+                },
+                vo / 2.0,
+            );
+            let (i_n, _) = dev_current(6, p.era, vm, vb, p.temp_c);
+            let (i_pa, _) = dev_current(6, p.era, vdd - vo, vdd - va, p.temp_c);
+            let (i_pb, _) = dev_current(6, p.era, vdd - vo, vdd - vb, p.temp_c);
+            i_pa + i_pb - i_n
+        };
+        v_guess = newton1(f, v_guess).clamp(-0.1, vdd + 0.1);
+        vin.push(va);
+        vout.push(v_guess);
+        idev.push(0.0);
+    }
+    let mut gain = 0.0f64;
+    let mut vth_inv = vdd / 2.0;
+    for k in 1..=n {
+        let slope = (vout[k] - vout[k - 1]) / (vin[k] - vin[k - 1]);
+        if slope < gain {
+            gain = slope;
+            vth_inv = vin[k];
+        }
+    }
+    CircuitOutput {
+        kind: 6,
+        t: vin.clone(),
+        vin,
+        vout,
+        i_dev: idev,
+        v_avg: vdd / 2.0,
+        v_ripple: 0.0,
+        gain,
+        p_load_w: 0.0,
+        p_supply_w: 0.0,
+        efficiency: 0.0,
+        vth_inv,
+        r_eff: node_cap_f(p, vdd),
+    }
+}
+
+
+fn inverter_vtc(p: &CircuitParams, vdd: f64, vin: f64, guess: f64) -> f64 {
+    newton1(
+        |vo: f64| {
+            let (i_n, i_p) = inv_currents(p, vdd, vin, vo);
+            i_p - i_n
+        },
+        guess,
+    )
+    .clamp(-0.1, vdd + 0.1)
+}
+
+/// 6T SRAM cell: butterfly curves (inverter VTC + mirrored), static
+/// noise margin = side of largest square fitting between the curves
+/// (grid search), write margin from access-transistor pull-down of Q
+/// against the PMOS keeper. Stats: vth_inv = SNM (V), gain = SNM/Vdd,
+/// p_load_w = Q voltage during write attempt, efficiency = write ok.
+fn sram_cell(p: &CircuitParams) -> CircuitOutput {
+    let vdd = p.amp.max(0.3);
+    let n = 240usize;
+    let (mut vin, mut vout, mut mirror) = (vec![], vec![], vec![]);
+    let mut guess = vdd;
+    for k in 0..=n {
+        let vi = vdd * k as f64 / n as f64;
+        guess = inverter_vtc(p, vdd, vi, guess);
+        vin.push(vi);
+        vout.push(guess);
+        mirror.push(guess);
+    }
+    // Mirrored curve: x = f(y) => for plot, i_dev holds f evaluated so
+    // that (mirror[k], vin[k]) traces the second inverter.
+    let interp = |x: f64| -> f64 {
+        let t = (x / vdd * n as f64).clamp(0.0, n as f64 - 1.0);
+        let i = t.floor() as usize;
+        let frac = t - i as f64;
+        vout[i] * (1.0 - frac) + vout[i + 1] * frac
+    };
+    // SNM grid search: square [x,x+s]x[y,y+s] fits in lower-left lobe if
+    // f(x+s) >= y+s (below VTC) and f(y) <= x (right of mirrored VTC),
+    // symmetric lobe same by symmetry.
+    let mut snm = 0.0;
+    let steps = 120usize;
+    for si in (1..=steps).rev() {
+        let s = vdd * 0.5 * si as f64 / steps as f64;
+        let mut fits = false;
+        for xi in 0..=steps {
+            let x = (vdd - s) * xi as f64 / steps as f64;
+            for yi in 0..=steps {
+                let y = (vdd - s) * yi as f64 / steps as f64;
+                if interp(x + s) >= y + s && interp(y) <= x {
+                    fits = true;
+                    break;
+                }
+            }
+            if fits {
+                break;
+            }
+        }
+        if fits {
+            snm = s;
+            break;
+        }
+    }
+    // Write attempt: Q=1 held by PMOS (QB=0), access NMOS gate=Vdd,
+    // bitline=0 pulls Q down. Solve Q node KCL.
+    let q_write = newton1(
+        |q: f64| {
+            let (_, i_p) = inv_currents(p, vdd, 0.0, q);
+            // Access device: Vds=q, Vgs=Vdd (source at bitline 0)
+            let (i_acc, _) = dev_current(6, p.era, q, vdd, p.temp_c);
+            0.5 * i_p - i_acc // PMOS keeper sized 0.5x (real cell ratio)
+        },
+        vdd / 2.0,
+    )
+    .clamp(0.0, vdd);
+    let trip = inverter_vtc(p, vdd, vdd / 2.0, vdd / 2.0);
+    // Read disturb: WL on, BL=BLB=Vdd, Q=0 node is pulled up through
+    // the access device against the pull-down NMOS (cell ratio
+    // beta = PD/AX strength). Divider voltage Vread(beta); read SNM
+    // approx = hold SNM - Vread at the design beta=1.5.
+    let vread = |beta: f64| -> f64 {
+        newton1(
+            |q: f64| {
+                // Access: Vds=Vdd-q, Vgs=Vdd-q (source follower from BL)
+                let (i_acc, _) = dev_current(6, p.era, vdd - q, vdd - q, p.temp_c);
+                // Pull-down: Vds=q, Vgs=Vdd (QB=1), scaled by beta
+                let (i_pd, _) = dev_current(6, p.era, q, vdd, p.temp_c);
+                i_acc - beta * i_pd
+            },
+            vdd * 0.2,
+        )
+        .clamp(0.0, vdd)
+    };
+    let betas = [0.5, 1.0, 1.5, 2.0, 3.0];
+    let vreads: Vec<f64> = betas.iter().map(|&b| vread(b)).collect();
+    // Encode sweep in i_dev[0..5]=beta, i_dev[5..10]=Vread (mirror
+    // curve itself is plotted from vin/vout, i_dev was redundant).
+    let mut sweep = mirror.clone();
+    for k in 0..5 {
+        sweep[k] = betas[k];
+        sweep[5 + k] = vreads[k];
+    }
+    CircuitOutput {
+        kind: 7,
+        t: vin.clone(),
+        vin,
+        vout,
+        i_dev: sweep,
+        v_avg: trip,
+        v_ripple: (snm - vreads[2]).max(0.0), // read SNM at beta=1.5
+        gain: snm / vdd,
+        p_load_w: q_write,
+        p_supply_w: vreads[2], // Vread at beta=1.5
+        efficiency: if q_write < trip { 1.0 } else { 0.0 },
+        vth_inv: snm,
+        r_eff: node_cap_f(p, vdd),
+    }
+}
+
+
+/// 1T1C DRAM cell + sense amplifier. Bitlines precharged to Vdd/2,
+/// access transistor shares cell charge Cs with bitline Cbl:
+/// dV = (Vcell - Vdd/2) * Cs/(Cs+Cbl). Cross-coupled latch (same
+/// inverter pair as SRAM) then resolves BL/BLB to rails; node cap
+/// is Cbl. Stats: v_ripple = signal dV, vth_inv = Cs/(Cs+Cbl),
+/// p_load_w = refresh time estimate from access-device leakage,
+/// efficiency = latch resolved to >90% Vdd.
+fn dram_cell(p: &CircuitParams) -> CircuitOutput {
+    let vdd = p.amp.max(0.3);
+    let cs = 25.0e-15;
+    let cbl = 250.0e-15;
+    let vpre = vdd / 2.0;
+    let dv = (vdd - vpre) * cs / (cs + cbl); // stored "1"
+    // Latch transient: nodes BL, BLB with cap cbl each.
+    let (mut bl, mut blb) = (vpre + dv, vpre);
+    let i_on = {
+        let (i, _) = dev_current(6, p.era, vdd, vdd, p.temp_c);
+        i.abs().max(1.0e-9)
+    };
+    let tau = cbl * vdd / i_on;
+    let t_end = 12.0 * tau;
+    let steps = 360usize;
+    let dt = t_end / steps as f64;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    for k in 0..=steps {
+        t.push(k as f64 * dt);
+        vin.push(bl);
+        vout.push(blb);
+        idev.push(i_on);
+        // Backward-Euler Gauss-Seidel, 4 sweeps.
+        for _ in 0..4 {
+            let (bl_old, blb_old) = (bl, blb);
+            bl = newton1(
+                |v: f64| {
+                    let (i_n, i_p) = inv_currents(p, vdd, blb_old, v);
+                    cbl * (v - bl_old) / dt - (i_p - i_n)
+                },
+                bl,
+            )
+            .clamp(-0.1, vdd + 0.1);
+            blb = newton1(
+                |v: f64| {
+                    let (i_n, i_p) = inv_currents(p, vdd, bl, v);
+                    cbl * (v - blb_old) / dt - (i_p - i_n)
+                },
+                blb,
+            )
+            .clamp(-0.1, vdd + 0.1);
+        }
+    }
+    // Sense-amp offset Monte Carlo: Pelgrom-style sigma_Vt grows as
+    // devices shrink; read fails when offset exceeds signal dV.
+    // Seeded xorshift + Box-Muller, n=2000, reproducible.
+    let sigma = [0.005, 0.008, 0.010, 0.015, 0.020, 0.028, 0.035][p.era.min(6)];
+    let mut rng_state: u64 = 0x9E3779B97F4A7C15;
+    let mut next_u = move || {
+        rng_state ^= rng_state << 13;
+        rng_state ^= rng_state >> 7;
+        rng_state ^= rng_state << 17;
+        (rng_state >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let mut fails = 0usize;
+    let n_mc = 2000usize;
+    for _ in 0..n_mc {
+        let u1 = next_u().max(1.0e-12);
+        let u2 = next_u();
+        let z = (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos();
+        if z * sigma > dv {
+            fails += 1;
+        }
+    }
+    let fail_frac = fails as f64 / n_mc as f64;
+    // Analytic Phi(-dv/sigma) via erf approximation for comparison.
+    let x = dv / (sigma * std::f64::consts::SQRT_2);
+    let te = 1.0 / (1.0 + 0.3275911 * x);
+    let erf = 1.0 - (-x * x).exp() * te * (0.254829592
+        + te * (-0.284496736 + te * (1.421413741 + te * (-1.453152027 + te * 1.061405429))));
+    let fail_analytic = 0.5 * (1.0 - erf);
+    idev[0] = fail_frac;
+    idev[1] = sigma;
+    idev[2] = fail_analytic;
+    // Refresh: access device off-leakage drains Cs by Vdd/2.
+    let (i_leak, _) = dev_current(6, p.era, vdd / 2.0, 0.0, p.temp_c);
+    let t_refresh = cs * (vdd / 2.0) / i_leak.abs().max(1.0e-15);
+    CircuitOutput {
+        kind: 8,
+        t,
+        vin,
+        vout,
+        i_dev: idev,
+        v_avg: vpre,
+        v_ripple: dv,
+        gain: dv / vdd,
+        p_load_w: t_refresh.min(10.0),
+        p_supply_w: i_leak.abs(),
+        efficiency: if bl > 0.9 * vdd && blb < 0.1 * vdd { 1.0 } else { 0.0 },
+        vth_inv: cs / (cs + cbl),
+        r_eff: cbl,
+    }
+}
+
+
+/// Floating-gate flash cell: Fowler-Nordheim tunnelling through
+/// 8 nm tunnel oxide, coupling ratio 0.6. Program pulse +18 V on
+/// control gate injects electrons, Vth rises; erase -18 V removes
+/// them. J_FN = A E^2 exp(-B/E), B=2.4e8 V/cm (Si/SiO2, phi=3.1eV).
+/// Stats: v_ripple = program window dVth, p_load_w = retention years
+/// at zero bias (same FN law at built-in field), vth_inv = FN field
+/// MV/cm during program, efficiency = window > 2 V.
+fn flash_cell(p: &CircuitParams) -> CircuitOutput {
+    let v_prog = if p.amp > 3.0 { p.amp } else { 18.0 };
+    let tox_cm = 8.0e-7;
+    let alpha = 0.6;
+    let b_fn = 2.4e8;
+    let a_fn = 1.0e-6;
+    // d(dVth)/dt = K * J_FN(E), E from oxide voltage which falls as
+    // charge accumulates (self-limiting, the real program saturation).
+    let k_rate = 2.0e7; // V per (A/cm2 * s), calibrated to ~ms program
+    let steps = 360usize;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    let (mut dv_p, mut dv_e) = (0.0f64, 3.0f64);
+    let mut time = 1.0e-9;
+    for k in 0..=steps {
+        t.push(time);
+        vin.push(dv_p);
+        vout.push(dv_e);
+        let e = (alpha * v_prog - dv_p).max(0.0) / tox_cm;
+        idev.push(a_fn * e * e * (-b_fn / e.max(1.0)).exp());
+        let dt = time * 0.04;
+        let jp = idev[k];
+        dv_p += k_rate * jp * dt;
+        let ee = (alpha * v_prog - (3.0 - dv_e)).max(0.0) / tox_cm;
+        let je = a_fn * ee * ee * (-b_fn / ee.max(1.0)).exp();
+        dv_e = (dv_e - k_rate * je * dt).max(0.0);
+        time += dt;
+        let _ = p;
+    }
+    // Retention: zero-bias field from stored charge only.
+    let e_ret = 0.35 * dv_p.max(0.1) / tox_cm; // only part of dVth drops on tunnel oxide
+    let j_ret = a_fn * e_ret * e_ret * (-b_fn / e_ret).exp();
+    let retention_s = if j_ret > 0.0 {
+        (dv_p / 2.0) / (k_rate * j_ret)
+    } else {
+        1.0e12
+    };
+    // Endurance: trap generation closes the window logarithmically
+    // with P/E cycles; SILC leakage degrades retention from the
+    // ~10 yr defect-limited baseline. Encoded in idev[0..4].
+    let window_at = |n: f64| dv_p * (1.0 - 0.08 * (1.0 + n / 100.0).log10()).max(0.2);
+    let retention_at = |n: f64| 10.0 / (1.0 + n / 1000.0).sqrt();
+    idev[0] = window_at(1.0e3);
+    idev[1] = window_at(1.0e4);
+    idev[2] = window_at(1.0e5);
+    idev[3] = retention_at(1.0e4);
+    idev[4] = retention_at(1.0e5);
+    CircuitOutput {
+        kind: 9,
+        t,
+        vin,
+        vout,
+        i_dev: idev,
+        v_avg: v_prog,
+        v_ripple: dv_p,
+        gain: dv_p / v_prog,
+        p_load_w: (retention_s / (365.25 * 86400.0)).min(100.0), // FN alone >> spec; defect/TAT limited in practice
+        p_supply_w: j_ret,
+        efficiency: if dv_p > 2.0 { 1.0 } else { 0.0 },
+        vth_inv: alpha * v_prog / tox_cm / 1.0e6,
+        r_eff: tox_cm,
+    }
+}
+
+pub fn flatten_circuit(o: &CircuitOutput) -> Vec<f64> {
+    let mut flat = vec![0.0; 16];
+    flat[0] = o.kind as f64;
+    flat[1] = o.t.len() as f64;
+    flat[2] = o.v_avg;
+    flat[3] = o.v_ripple;
+    flat[4] = o.gain;
+    flat[5] = o.p_load_w;
+    flat[6] = o.p_supply_w;
+    flat[7] = o.efficiency;
+    flat[8] = o.vth_inv;
+    flat[9] = o.r_eff;
+    flat.extend_from_slice(&o.t);
+    flat.extend_from_slice(&o.vin);
+    flat.extend_from_slice(&o.vout);
+    flat.extend_from_slice(&o.i_dev);
+    flat
+}
+
+pub fn circuit_to_json(o: &CircuitOutput) -> String {
+    let flat = flatten_circuit(o);
+    let mut s = String::from("{\"flat\":[");
+    for (i, x) in flat.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        if x.is_finite() {
+            s.push_str(&format!("{x:.6e}"));
+        } else {
+            s.push('0');
+        }
+    }
+    s.push_str("]}");
+    s
+}

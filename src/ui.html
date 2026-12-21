@@ -1,0 +1,1580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Semiconductor Devices — Electrons Inside</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#121a30; --panel2:#0f1628; --line:#26335a;
+    --text:#e8edf9; --muted:#9fb0d0; --accent:#57c7ff; --electron:#57c7ff;
+    --hole:#ffb257; --good:#3ddc97; --warn:#ffd257; --bad:#ff6b6b; --violet:#b78bff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#1b2a52 0,var(--bg) 55%);
+    color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{padding:18px 20px 6px;display:flex;flex-wrap:wrap;gap:12px;align-items:baseline}
+  h1{font-size:26px;margin:0;letter-spacing:.2px}
+  h1 .e{color:var(--electron)} h1 .h{color:var(--hole)}
+  .sub{color:var(--muted);max-width:900px}
+  #verdict{margin-left:auto;padding:8px 14px;border-radius:999px;font-weight:700;border:1px solid var(--line);background:var(--panel)}
+  main{display:grid;grid-template-columns:320px 1fr;gap:14px;padding:12px 16px 24px;align-items:start}
+  @media(max-width:980px){main{grid-template-columns:1fr}}
+  .panel{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);
+    border-radius:14px;padding:14px;margin-bottom:14px}
+  .panel h2{font-size:15px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+  .devgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  button{background:#1a2547;color:var(--text);border:1px solid var(--line);border-radius:9px;
+    padding:8px 6px;cursor:pointer;font-size:13px}
+  button:hover{border-color:var(--accent)}
+  button.on{background:#23406e;border-color:var(--accent);color:#fff;font-weight:700}
+  .presets{display:flex;flex-wrap:wrap;gap:6px}
+  .presets button{font-size:12px;padding:6px 9px}
+  label.ctl{display:block;margin:11px 0 2px;font-size:13px;color:var(--muted)}
+  label.ctl b{color:var(--text);float:right;font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  input[type=number]{width:92px;background:#0b1226;color:var(--text);border:1px solid var(--line);
+    border-radius:7px;padding:4px 6px;float:right}
+  .eraCard{background:#0b1226;border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+  .eraCard .yr{color:var(--accent);font-weight:800;font-size:18px}
+  .eraCard .nm{font-weight:700}
+  .eraCard .nt{color:var(--muted);font-size:13px;margin-top:4px}
+  .ticks{display:flex;justify-content:space-between;color:var(--muted);font-size:11px}
+  canvas{width:100%;display:block;background:#08101f;border:1px solid var(--line);border-radius:12px}
+  #deviceCanvas{height:340px}
+  .chart{height:240px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:1180px){.grid2{grid-template-columns:1fr}}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .card{background:#0b1226;border:1px solid var(--line);border-radius:11px;padding:10px}
+  .card .k{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+  .card .v{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px}
+  .card .s{color:var(--muted);font-size:12px}
+  .tabs{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+  .bar{margin:8px 0}
+  .bar .lab{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+  .bar .lab b{color:var(--text);font-variant-numeric:tabular-nums}
+  .track{height:9px;background:#0b1226;border:1px solid var(--line);border-radius:99px;overflow:hidden}
+  .fill{height:100%;border-radius:99px;transition:width .25s}
+  table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+  th,td{padding:6px 7px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th{color:var(--muted);font-weight:600}
+  td:first-child,th:first-child{text-align:left;white-space:normal}
+  tr.cur td{background:#1c2c55;font-weight:700}
+  .scroll{overflow-x:auto}
+  .note{color:var(--muted);font-size:13px}
+  .legend{font-size:13px;color:var(--muted);margin-top:8px}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--electron);margin:0 4px 0 10px}
+  .ring{display:inline-block;width:9px;height:9px;border-radius:50%;border:2px solid var(--hole);margin:0 4px 0 10px}
+  #explain{font-size:15px}
+  #explain li{margin:5px 0}
+  footer{padding:0 20px 26px;color:var(--muted);font-size:13px;max-width:1100px}
+  .check{font-size:13px;color:var(--muted);display:flex;gap:7px;align-items:center;margin-top:10px}
+  .groupLabel{margin:22px 2px 8px;font-size:13px;letter-spacing:.14em;
+    text-transform:uppercase;color:#8fa3c8;border-bottom:1px solid #2a3a66;padding-bottom:5px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Semiconductor devices: <span class="e">electrons</span> &amp; <span class="h">holes</span> inside</h1>
+    <div class="sub">Drive real compact-model physics (Rust core, same code on desktop and in this page):
+      watch charge carriers drift, diffuse, recombine, avalanche and latch — then break the device,
+      and compare the same device across a century of eras.</div>
+  </div>
+  <div id="verdict">…</div>
+</header>
+<main>
+  <section>
+    <div class="groupLabel">1 · Device, era &amp; bias</div>
+    <div class="panel">
+      <h2>Device</h2>
+      <div class="devgrid" id="devGrid"></div>
+      <h2 style="margin-top:16px">Era — same device, different century</h2>
+      <input type="range" id="era" min="0" max="6" step="1" value="3">
+      <div class="ticks"><span>1906</span><span>1930s</span><span>1947</span><span>1960</span><span>1985</span><span>2010</span><span>2025+</span></div>
+      <div class="eraCard" id="eraCard"></div>
+      <label class="check"><input type="checkbox" id="typical" checked> Era-typical bias when switching device / era</label>
+    </div>
+    <div class="panel">
+      <h2>Bias &amp; environment</h2>
+      <div id="sliders"></div>
+    </div>
+    <div class="panel">
+      <h2>Scenarios</h2>
+      <div class="presets" id="presets"></div>
+      <p class="note">Abuse tests push the stress ratios in the failure panel past 1.0.
+        Nothing here can hurt your hardware — the junction that melts is simulated.</p>
+    </div>
+  </section>
+  <section>
+    <div class="panel">
+      <h2 id="deviceTitle">Inside the device</h2>
+      <canvas id="deviceCanvas" width="1100" height="340"></canvas>
+      <div class="legend"><span class="dot"></span>electron
+        <span class="ring"></span>hole · <b>dot density &amp; brightness ∝ log carrier concentration</b> (from the 1-D profile) ·
+        speed ∝ local field/current share · depletion zone is emptied of mobile carriers, showing fixed donor (+) / acceptor (−) ions ·
+        flashes = recombination / generation
+        <span id="heatNote"></span></div>
+      <label class="check"><input type="checkbox" id="slowMo"> Slow motion (read the zones)</label>
+    </div>
+    <div class="panel"><div class="cards" id="cards"></div></div>
+    <div class="groupLabel">2 · Inside the device — profiles &amp; terminal curve</div>
+    <div class="grid2">
+      <div class="panel">
+        <h2>Internal profiles (1-D cut)</h2>
+        <div class="tabs" id="profileTabs">
+          <button data-p="bands" class="on">Energy bands</button>
+          <button data-p="carriers">Carrier concentrations</button>
+          <button data-p="field">Field &amp; current share</button>
+        </div>
+        <canvas class="chart" id="profileCanvas" width="700" height="240"></canvas>
+        <div class="note" id="profileNote"></div>
+      </div>
+      <div class="panel">
+        <h2>Terminal characteristic</h2>
+        <div class="tabs">
+          <button id="ivLog" class="on">log |I|</button>
+          <button id="ivLin">linear I</button>
+          <label class="note"><input type="checkbox" id="ivReal" checked> real-part overlay</label>
+          <button data-preset="0">1N4148 preset</button>
+          <button data-preset="1">2N2222 preset</button>
+          <button data-preset="2">IRF540 preset</button>
+          <span class="note" id="ivNote"></span>
+        </div>
+        <canvas class="chart" id="ivCanvas" width="700" height="240"></canvas>
+        <div class="note">Dot = operating point. Faint curves = stepped control bias (transistors).</div>
+      </div>
+    </div>
+    <div class="groupLabel">3 · Physics solver — 2-D drift-diffusion &amp; transient</div>
+    <div class="panel">
+      <h2>2-D drift-diffusion solver — Poisson + carrier continuity, Fermi–Dirac + BTBT</h2>
+      <div class="tabs" id="ddTabs">
+        <button data-f="psi" class="on">Potential ψ</button>
+        <button data-f="logn">log₁₀ n</button>
+        <button data-f="logp">log₁₀ p</button>
+        <button data-f="efield">|E| field</button>
+        <button data-f="logj">log₁₀ |J| + flow</button>
+        <button data-f="temp">Temperature °C</button>
+        <button id="ddSolve">Solve 2-D now</button>
+        <label class="note"><input type="checkbox" id="ddAuto" checked> auto-solve</label>
+        <span class="note" id="ddStatus"></span>
+      </div>
+      <canvas class="chart" id="ddCanvas" width="1100" height="360"></canvas>
+      <div class="note" id="ddNote">Steady-state coupled Poisson + electron/hole continuity,
+      Scharfetter–Gummel discretisation, Gummel iteration with bias ramping, SRH recombination,
+      velocity saturation and impact ionisation — solved in the Rust core (same code desktop &amp; browser).
+      Terminal currents are integrated across interior control planes and compared with the compact model above;
+      geometry differs (2-D slice, no series resistance), so agreement within a factor of a few is the signal,
+      and the field/carrier shapes are the real output.</div>
+      <div class="note" id="ddStats"></div>
+      <div class="tabs">
+        <button id="ddTranOff">▶ Transient: turn OFF from current bias</button>
+        <button id="ddTranOn">▶ Transient: turn ON to current bias</button>
+        <span class="note" id="ddTranStatus"></span>
+      </div>
+      <div class="note">External circuit (mixed-mode): R<sub>main</sub>
+        <input type="range" id="ddRmain" min="0" max="5" step="0.25" value="2" style="width:120px">
+        <span id="ddRmainV">100 Ω</span> · R<sub>ctrl</sub> (base/gate)
+        <input type="range" id="ddRctrl" min="0" max="5" step="0.25" value="3" style="width:120px">
+        <span id="ddRctrlV">1 kΩ</span> · source voltages reach the device through these resistors;
+        terminal voltage is solved by KCL each step</div>
+      <canvas class="chart" id="ddTranCanvas" width="1100" height="260"></canvas>
+      <div class="note" id="ddTranStats">Transient DD (backward-Euler continuity + displacement current):
+      diode reverse recovery, BJT storage time, MOS gate charge, IGBT tail — computed on the grid.
+      Scrub the snapshot slider to replay carrier maps in the heatmap above.</div>
+      <label class="note">Snapshot <input type="range" id="ddSnap" min="0" max="7" step="1" value="7" style="width:260px">
+      <span id="ddSnapLabel"></span></label>
+    </div>
+    <div class="groupLabel">4 · Explanation &amp; switching</div>
+    <div class="grid2">
+      <div class="panel">
+        <h2>What the charges are doing</h2>
+        <div id="explain"></div>
+      </div>
+      <div class="panel">
+        <h2>Switching transient (signal)</h2>
+        <canvas class="chart" id="tranCanvas" width="700" height="240"></canvas>
+        <div class="note" id="tranNote"></div>
+      </div>
+    </div>
+    <div class="groupLabel">5 · Models &amp; circuits</div>
+    <div class="panel">
+      <h2>SPICE model export + Monte Carlo process variation</h2>
+      <div class="tabs">
+        <button id="spiceRun">▶ Extract model + run Monte Carlo (200)</button>
+        <button id="spiceCopy">Copy .model</button>
+        <button id="spiceDl">Download .lib</button>
+      </div>
+      <textarea id="spiceText" rows="4" style="width:100%;background:#0b1020;color:#cfe3ff;border:1px solid #33415e;border-radius:6px;font-family:monospace"></textarea>
+      <canvas class="chart" id="mcCanvas" width="1100" height="200"></canvas>
+      <div class="note" id="mcStats">Parameters extracted from the compact model at 25 °C for the selected device/era. Monte Carlo varies doping, geometry and temperature at the current bias.</div>
+    </div>
+    <div class="panel">
+      <h2>Circuit mode — devices at work</h2>
+      <div class="tabs" id="circTabs">
+        <button data-k="0" class="on">Half-wave rectifier</button>
+        <button data-k="1">Bridge rectifier</button>
+        <button data-k="2">CMOS inverter</button>
+        <button data-k="3">CE amplifier</button>
+        <button data-k="4">CS amplifier</button>
+        <button data-k="5">Ring oscillator</button>
+        <button data-k="6">NAND gate</button>
+        <button data-k="7">SRAM cell</button>
+        <button data-k="8">DRAM + sense amp</button>
+        <button data-k="9">Flash cell</button>
+        <button id="circRun">▶ Run circuit</button>
+        <span class="note" id="circStatus"></span>
+      </div>
+      <div class="note">
+        Amplitude / supply <input type="range" id="circAmp" min="0.5" max="24" step="0.1" value="10" style="width:130px">
+        <span id="circAmpV">10 V</span> ·
+        Freq <input type="range" id="circFreq" min="10" max="5000" step="10" value="50" style="width:110px">
+        <span id="circFreqV">50 Hz</span> ·
+        R<sub>load</sub> <input type="range" id="circR" min="1" max="5" step="0.1" value="3" style="width:110px">
+        <span id="circRV">1 kΩ</span> ·
+        C<sub>filter</sub> <input type="range" id="circC" min="-7" max="-2" step="0.25" value="-3" style="width:110px">
+        <span id="circCV">1000 µF</span>
+      </div>
+      <canvas class="chart" id="circCanvas" width="1100" height="280"></canvas>
+      <div class="note" id="circStats">The selected device/era is the component inside the circuit
+      (diode circuits use the selected diode, inverter/amplifiers their transistor family).
+      Node equations solved by Newton iteration with backward-Euler capacitors in the Rust core.</div>
+    </div>
+    <div class="groupLabel">6 · Failure &amp; history</div>
+    <div class="panel">
+      <h2>Failure mechanisms — stress ratios (1.0 = limit)</h2>
+      <div id="failure"></div>
+      <div class="note" id="failureNote"></div>
+    </div>
+    <div class="panel">
+      <h2>Same device across eras</h2>
+      <div class="tabs">
+        <button id="cmpTypical" class="on">Each era at its typical bias</button>
+        <button id="cmpSame">All eras at current bias (abuse the old / starve the new)</button>
+      </div>
+      <div class="scroll"><table id="eraTable"></table></div>
+    </div>
+  </section>
+</main>
+<footer>
+  Model honesty: analytic/compact device physics for the instant panels, plus a 2-D Poisson + drift-diffusion solver (Scharfetter–Gummel, Gummel iteration) for the field/carrier maps — depletion approximation, Shockley two-diode model,
+  thermionic emission, Ebers–Moll-flavour BJT with emitter ballasting, square-law + subthreshold MOSFET
+  with velocity saturation and DIBL, two-transistor SCR, electrothermal self-heating, and empirical
+  failure-stress ratios (avalanche, thermal runaway, TDDB, electromigration, hot carrier, latch-up, ESD, SOA).
+  Validation anchors (V<sub>bi</sub>, depletion width, 59.6&nbsp;mV/decade, g<sub>m</sub>=I<sub>C</sub>/V<sub>T</sub>,
+  LED wavelength from E<sub>g</sub>, SiC breakdown…) are pinned in the Rust test suite: <code>semi validate</code>.
+  It teaches mechanisms and orders of magnitude; it is not TCAD and not a datasheet.
+</footer>
+<script>
+"use strict";
+const WASM_B64 = "__WASM_B64__";
+
+// ---------------- metadata: devices, eras, labels ----------------
+const DEVICES = [
+  {name:"PN diode", fam:"diode", main:"Diode voltage V", ctrl:null, eDir:-1,
+   regions:[["P","#5a2b3d"],["depletion","#23304f"],["N","#24406e"]], terms:["Anode (P)","Cathode (N)"]},
+  {name:"Schottky diode", fam:"diode", main:"Diode voltage V", ctrl:null, eDir:-1,
+   regions:[["Metal","#6b7280"],["N drift","#24406e"],["N+","#1b2f57"]], terms:["Metal","N semiconductor"]},
+  {name:"Zener / avalanche", fam:"diode", main:"Diode voltage V", ctrl:null, eDir:-1,
+   regions:[["P++","#6e2438"],["depletion","#23304f"],["N++","#1d3a73"]], terms:["Anode (P++)","Cathode (N++)"]},
+  {name:"LED / solar cell", fam:"opto", main:"Diode voltage V", ctrl:null, eDir:-1,
+   regions:[["P","#5a2b3d"],["active","#3a2b5a"],["N","#24406e"]], terms:["Anode (P)","Cathode (N)"]},
+  {name:"Tunnel (Esaki)", fam:"diode", main:"Diode voltage V", ctrl:null, eDir:-1,
+   regions:[["P++ degenerate","#6e2438"],["tunnel gap","#23304f"],["N++ degenerate","#1d3a73"]], terms:["Anode","Cathode"]},
+  {name:"BJT (NPN)", fam:"bipolar", main:"Collector Vce", ctrl:"Base Vbe", eDir:1,
+   regions:[["E  N++","#1d3a73"],["B  P","#5a2b3d"],["C  N","#24406e"]], terms:["Emitter","Collector"]},
+  {name:"MOSFET (NMOS)", fam:"fet", main:"Drain Vds", ctrl:"Gate Vgs", eDir:1,
+   regions:[["Source N+","#1d3a73"],["P body / channel","#4a2b3d"],["Drain N+","#1d3a73"]], terms:["Source","Drain"]},
+  {name:"JFET", fam:"fet", main:"Drain Vds", ctrl:"Gate Vgs", eDir:1,
+   regions:[["Source","#24406e"],["N channel (P gates)","#24406e"],["Drain","#24406e"]], terms:["Source","Drain"]},
+  {name:"IGBT", fam:"bipolar", main:"Collector Vce", ctrl:"Gate Vge", eDir:1,
+   regions:[["Collector P+","#6e2438"],["N− drift","#24406e"],["P body","#5a2b3d"],["Emitter N+","#1d3a73"]], terms:["Collector (P+)","Emitter (N+)"]},
+  {name:"Thyristor (SCR)", fam:"bipolar", main:"Anode Vak", ctrl:"Gate current Ig (mA)", eDir:1,
+   regions:[["P anode","#5a2b3d"],["N base","#24406e"],["P gate","#5a2b3d"],["N cathode","#1d3a73"]], terms:["Anode","Cathode"]},
+];
+const ERAS = {
+  diode:[
+    {yr:"1906",nm:"Cat-whisker crystal detector",mat:"Galena (PbS)",note:"A wire whisker pressed on a galena crystal. Rectification at a point contact — found by hunting for a 'sensitive spot'. Huge leakage, tiny currents, radio detection only."},
+    {yr:"1930s",nm:"Selenium rectifier stack",mat:"Selenium on steel",note:"Large-area plates for power rectifiers and chargers. Low current density, big forward drop, ages and smells of garlic when it dies."},
+    {yr:"1946",nm:"Germanium point-contact diode",mat:"Germanium",note:"Radar-era crystal diode. Low forward drop (~0.3 V) but leakage doubles every ~10 °C and it cooks above ~85 °C."},
+    {yr:"1958",nm:"Silicon planar PN diode",mat:"Silicon",note:"Hoerni's planar process: junction buried under oxide. The 0.7 V diode that built electronics — stable, passivated, manufacturable."},
+    {yr:"1985",nm:"Fast-recovery / Schottky power diode",mat:"Silicon",note:"Lifetime killing (gold/platinum doping) slashes stored charge; Schottky versions conduct with majority carriers only — almost no reverse recovery."},
+    {yr:"2001",nm:"SiC Schottky diode",mat:"4H-SiC",note:"Wide bandgap (3.26 eV): 600–1700 V blocking, near-zero recovery, hot operation. Forward drop rises to ~1.5–3 V — the price of the wide gap."},
+    {yr:"2015+",nm:"GaN diode / synchronous rectification",mat:"GaN",note:"3.4 eV gap, critical field ~3 MV/cm. Often the 'diode' is now a GaN transistor driven backwards — no minority charge at all."},
+  ],
+  opto:[
+    {yr:"1954",nm:"Bell Labs silicon solar cell",mat:"Silicon",note:"Chapin, Fuller & Pearson: ~6% efficient. A PN junction run backwards — photons create pairs, the built-in field separates them."},
+    {yr:"1962",nm:"Red LED",mat:"GaAsP",note:"Holonyak's visible LED. Direct-gap material so recombination emits light instead of heat; dim indicator only."},
+    {yr:"1970s",nm:"Green/yellow LED, better solar",mat:"GaP / Si",note:"Nitrogen-doped GaP for green; solar cells reach space and rooftops. Indirect gap = weak emission, clever doping helps."},
+    {yr:"1990",nm:"High-brightness red/amber",mat:"AlGaInP",note:"Direct-gap quaternary alloy: traffic lights and brake lights go LED. Efficiency climbs, droop appears at high current density."},
+    {yr:"1993",nm:"Blue LED → white lighting",mat:"InGaN",note:"Nakamura's InGaN blue (Nobel 2014). Blue + phosphor = white; lighting efficiency jumps 10x over incandescent."},
+    {yr:"2010s",nm:"High-efficiency LED & PERC solar",mat:"InGaN / Si PERC",note:"LEDs >200 lm/W, solar >22%. Same junction physics, exquisite defect and optics engineering."},
+    {yr:"2025+",nm:"Micro-LED & tandem solar",mat:"InGaN / perovskite-Si",note:"Micron-scale emitters for displays; stacked junctions split the spectrum. The diode is now a system."},
+  ],
+  bipolar:[
+    {yr:"1947",nm:"Point-contact transistor",mat:"Germanium",note:"Bardeen & Brattain: two whiskers on Ge. Gain exists but is fragile, noisy and unmanufacturable — yet it changes everything."},
+    {yr:"1951",nm:"Grown-junction BJT",mat:"Germanium",note:"Shockley's junction transistor made real. Beta of tens, leakage of microamps, thermal runaway a daily hazard."},
+    {yr:"1954",nm:"Silicon BJT",mat:"Silicon",note:"TI's silicon transistor: leakage collapses by ~1000x vs Ge, temperature range doubles. Silicon takes over."},
+    {yr:"1960s",nm:"Planar epitaxial BJT",mat:"Silicon",note:"Planar process + epitaxy: beta >100, integrated circuits become possible, Fairchild/TI race begins."},
+    {yr:"1985",nm:"Power BJT / first IGBTs & thyristors",mat:"Silicon",note:"Conductivity modulation tames high voltage: IGBT merges MOS gate with bipolar conduction. SCRs switch megawatts."},
+    {yr:"2000s",nm:"SiGe HBT / trench IGBT",mat:"SiGe / Si",note:"Graded SiGe base: fT >200 GHz for RF. Trench-gate IGBTs cut Vce(sat) for drives and EVs."},
+    {yr:"2020s",nm:"SiC power devices",mat:"SiC (IGBT/SCR class)",note:"Wide-gap drift region: 1200 V+ with low loss and 175 °C junctions. Bipolar conduction, unipolar materials science."},
+  ],
+  fet:[
+    {yr:"1952",nm:"JFET",mat:"Germanium→Si",note:"Shockley's field-effect idea realised as a junction-gated channel. Depletion-mode, high input impedance, audio/RF front ends."},
+    {yr:"1960",nm:"First MOSFET",mat:"Silicon",note:"Kahng & Atalla at Bell Labs. Gate oxide quality is the whole game; threshold volts, microamps, slow — and obviously the future."},
+    {yr:"1970s",nm:"CMOS logic",mat:"Silicon",note:"Complementary pairs draw current only when switching. RCA/Wanlass CMOS wins on power and becomes the default logic."},
+    {yr:"1985",nm:"Scaled CMOS / power MOSFET",mat:"Silicon",note:"Micron then sub-micron gates; trench power MOSFETs take switching supplies. Subthreshold leakage starts to matter."},
+    {yr:"2000s",nm:"Deep-submicron, high-k metal gate",mat:"Silicon",note:"Gate oxide ~1 nm leaks by tunnelling; hafnium high-k + metal gate (2007) rescues scaling. DIBL and velocity saturation rule."},
+    {yr:"2011",nm:"FinFET",mat:"Silicon (3-D fin)",note:"Gate wraps the channel on three sides: electrostatics restored, leakage tamed, fT in the hundreds of GHz."},
+    {yr:"2022+",nm:"Gate-all-around nanosheet / 2-D FET",mat:"Si GAA / MoS2 research",note:"Stacked nanosheets fully wrapped by gate; beyond that, atom-thin MoS2 channels. The channel is now a few atoms thick."},
+  ],
+};
+// Era-typical bias per family/device: [vMain, vCtrl, light]
+function typicalBias(dev, era){
+  const fam = DEVICES[dev].fam;
+  if(dev===3) return [[0.55,0,1],[1.9,0,0],[2.2,0,0],[2.1,0,0],[2.4,0,0],[2.35,0,0],[2.3,0,0]][era];
+  if(dev===4) return [0.07,0,0];
+  if(dev===2) return era>=3 ? [-4.0,0,0] : [0.5,0,0]; // below knee: safe; breakdown preset shows conduction
+  if(dev===1) return [[0.25,0,0],[0.8,0,0],[0.3,0,0],[0.4,0,0],[0.45,0,0],[1.05,0,0],[1.1,0,0]][era];
+  if(fam==="diode") return [[0.3,0,0],[0.9,0,0],[0.35,0,0],[0.75,0,0],[0.8,0,0],[3.0,0,0],[3.15,0,0]][era];
+  if(dev===5) return [[5,0.3,0],[5,0.3,0],[5,0.75,0],[5,0.75,0],[5,0.8,0],[3,0.85,0],[3,0.9,0]][era];
+  if(dev===8) return [10,0,0]; // blocking state; gate-drive preset turns it on (no load resistor in model)
+  if(dev===9) return era<2 ? [5,0,0] : [20,0,0]; // blocking; gate-trigger preset latches it
+  if(dev===7) return era>=5 ? [2,-1.5,0] : [5,-1,0];
+  if(dev===6) return [[10,7,0],[10,5,0],[10,4,0],[5,3.5,0],[3.3,2.5,0],[1.0,1.0,0],[0.8,0.9,0]][era];
+  return [1,0,0];
+}
+const REGIMES = ["Off / leakage only","Forward / active conduction","Saturation","Breakdown",
+  "Subthreshold (weak inversion)","Latched ON (regenerative)","Negative resistance",
+  "Emitting / photovoltaic","Linear channel / pinch-off region","Blocking"];
+const FAILURES = ["None dominant","Avalanche breakdown","Thermal runaway / overheating",
+  "Gate-oxide breakdown (TDDB)","Electromigration","Latch-up (parasitic thyristor)",
+  "Safe-operating-area / second breakdown","ESD damage","Hot-carrier degradation"];
+const FAIL_WHY = [
+  "All stress ratios are comfortably below their limits.",
+  "Carriers gain enough energy between collisions to ionise the lattice; each creates more carriers. Current multiplies, filaments form, and local melting follows unless energy is limited.",
+  "Leakage rises exponentially with temperature; if Rth·dP/dT ≥ 1 the junction heats itself faster than the package can cool it. Germanium and fixed-Vbe bias are classic victims.",
+  "The gate field (~10 MV/cm in SiO2) generates defects until a conductive path percolates through the oxide. Time-dependent: higher field, exponentially shorter life.",
+  "Electron wind pushes metal atoms along interconnects at ~MA/cm². Voids open circuits, hillocks short them. Black's equation: MTTF ∝ J^-2 · exp(Ea/kT).",
+  "The parasitic PNPN structure inside CMOS/power devices triggers regeneratively and shorts the supply until power is removed or something melts.",
+  "Simultaneous high voltage and high current concentrates power into a filament (second breakdown in BJTs, SOA limit in MOSFETs/IGBTs).",
+  "A human-body-model pulse (100 pF, kV) dumps its energy into a micron-scale junction in nanoseconds. Protection clamps exist precisely for this.",
+  "Channel carriers accelerated by the drain field inject into the gate oxide / interface, shifting Vth and gm over years of operation.",
+];
+
+// ---------------- state & controls ----------------
+const state = {dev:0, era:3, v:0.75, vc:0.75, temp:25, doping:0, geom:1,
+  light:0, hours:1000, esd:0, dvdt:1, profile:"bands", ivLog:true, cmpTypical:true};
+let last = null;         // decoded output
+let familyCurves = [];   // extra IV curves at stepped control bias
+let eraRows = [];
+const $ = id => document.getElementById(id);
+
+const SLIDERS = [
+  {key:"v",    label:()=>DEVICES[state.dev].main+" (V)", min:-60, max:60, step:0.01, fmt:x=>x.toFixed(2)+" V"},
+  {key:"vc",   label:()=>DEVICES[state.dev].ctrl||"Control", min:-5, max:15, step:0.01, fmt:x=>x.toFixed(2), hide:()=>!DEVICES[state.dev].ctrl},
+  {key:"temp", label:()=>"Ambient temperature", min:-40, max:175, step:1, fmt:x=>x.toFixed(0)+" °C"},
+  {key:"doping",label:()=>"Doping scale (log10)", min:-1.5, max:1.5, step:0.05, fmt:x=>"×"+Math.pow(10,x).toFixed(2)},
+  {key:"geom", label:()=>"Area / width scale (log)", min:-1, max:5, step:0.05, fmt:x=>"×"+Math.pow(10,x).toPrecision(2),
+     get:()=>Math.log10(state.geom), set:x=>state.geom=Math.pow(10,x)},
+  {key:"light",label:()=>"Light (suns, LED/solar)", min:0, max:2, step:0.05, fmt:x=>x.toFixed(2), hide:()=>state.dev!==3},
+  {key:"hours",label:()=>"Stress duration", min:0, max:5, step:0.1, fmt:x=>Math.round(Math.pow(10,x)).toLocaleString()+" h",
+     get:()=>Math.log10(state.hours), set:x=>state.hours=Math.pow(10,x)},
+  {key:"esd",  label:()=>"ESD pulse (HBM)", min:0, max:8, step:0.25, fmt:x=>x.toFixed(2)+" kV"},
+  {key:"dvdt", label:()=>"dv/dt (latch-up / SCR trigger)", min:0, max:500, step:5, fmt:x=>x.toFixed(0)+" V/µs"},
+];
+function biasRange(){
+  // Slider span adapts to device/era so breakdown is reachable but the
+  // interesting knee keeps resolution. Numeric box accepts anything.
+  const d = state.dev, e = state.era;
+  if(d<=4){
+    const vbrApprox = [8,25,16,55,45,620,660][e];
+    const fwd = (d===3||e>=5)?4.5:1.2;
+    return [-Math.min(80,vbrApprox*1.25), fwd];
+  }
+  if(d===5) return [0,40];
+  if(d===6) return [0,[36,30,24,18,9,3.2,2.4][e]];
+  if(d===7) return [0,24];
+  return [0,80]; // IGBT / SCR: abuse preset reaches breakdown numerically
+}
+function ctrlRange(){
+  const d = state.dev;
+  if(d===5) return [0,1.1];
+  if(d===6) return [-1,[9,7,6,5,5,3,3][state.era]];
+  if(d===7) return [-5,0.6];
+  if(d===8) return [0,18];
+  if(d===9) return [0,50];
+  return [0,1];
+}
+function buildSliders(){
+  const host = $("sliders"); host.innerHTML = "";
+  for(const s of SLIDERS){
+    if(s.hide && s.hide()) continue;
+    const wrap = document.createElement("div");
+    let [mn,mx] = [s.min,s.max];
+    if(s.key==="v") [mn,mx] = biasRange();
+    if(s.key==="vc") [mn,mx] = ctrlRange();
+    const val = s.get ? s.get() : state[s.key];
+    wrap.innerHTML = `<label class="ctl">${s.label()} <b id="val-${s.key}"></b></label>
+      <input type="range" id="sl-${s.key}" min="${mn}" max="${mx}" step="${s.step}" value="${Math.min(mx,Math.max(mn,val))}">`;
+    host.appendChild(wrap);
+    const el = wrap.querySelector("input");
+    const show = ()=>{ $("val-"+s.key).textContent = s.fmt(s.get?s.get():state[s.key]); };
+    el.addEventListener("input", ()=>{
+      const x = parseFloat(el.value);
+      if(s.set) s.set(x); else state[s.key] = x;
+      show(); scheduleSim();
+    });
+    show();
+  }
+}
+function syncSliders(){ buildSliders(); }
+
+// ---------------- simulation transport (WASM or desktop core) ----------------
+let wasm = null;
+async function initWasm(){
+  if(!WASM_B64 || WASM_B64.startsWith("__")) return false;
+  try{
+    const bin = atob(WASM_B64);
+    const bytes = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+    const {instance} = await WebAssembly.instantiate(bytes, {});
+    wasm = instance.exports;
+    return true;
+  }catch(err){ console.warn("WASM unavailable, using desktop core", err); return false; }
+}
+async function simRaw(p){
+  if(wasm){
+    const ptr = wasm.semi_sim(p.dev,p.era,p.v,p.vc,p.temp,p.doping,p.geom,p.light,p.hours,p.esd,p.dvdt);
+    const len = wasm.semi_len();
+    return new Float64Array(wasm.memory.buffer, ptr, len).slice();
+  }
+  const q = new URLSearchParams({d:p.dev,e:p.era,v:p.v,vc:p.vc,t:p.temp,dop:p.doping,
+    geom:p.geom,light:p.light,hours:p.hours,esd:p.esd,dvdt:p.dvdt});
+  const r = await fetch("/api/sim?"+q.toString());
+  const j = await r.json();
+  return Float64Array.from(j.flat);
+}
+const H = {dev:0,era:1,current:2,ctrl:3,power:4,tj:5,vbiVth:6,deplUm:7,emax:8,capPf:9,
+  gm:10,gds:11,ft:12,gain:13,vbr:14,leak:15,lambda:16,optMw:17,iphoto:18,verdict:19,
+  domFail:20,vRatio:21,tjRatio:22,soa:23,em:24,oxide:25,latch:26,esd:27,runaway:28,
+  mttf:29,degr:30,delay:31,storage:32,rise:33,fall:34,vdrift:35,regime:36,alpha:37,
+  eg:38,logNi:39,mu:40,feature:41,area:42,rs:43,is:44,ideality:45,tempK:46,ivMin:47,
+  ivMax:48,charge:49,eSwitch:50,eff:51,imax:52,pmax:53,j:54,subSlope:55,early:56,holding:57};
+function decode(flat){
+  const o = {flat};
+  for(const k in H) o[k] = flat[H[k]];
+  let i = 64; const take = n => { const a = flat.slice(i,i+n); i+=n; return a; };
+  o.x=take(96); o.phi=take(96); o.ec=take(96); o.ev=take(96); o.efn=take(96); o.efp=take(96);
+  o.logn=take(96); o.logp=take(96); o.efield=take(96); o.jn=take(96); o.doping=take(96);
+  o.ivV=take(81); o.ivI=take(81); o.trT=take(96); o.trIn=take(96); o.trOut=take(96);
+  return o;
+}
+const params = (over={}) => Object.assign({dev:state.dev,era:state.era,v:state.v,vc:state.vc,
+  temp:state.temp,doping:state.doping,geom:state.geom,light:state.light,
+  hours:state.hours,esd:state.esd,dvdt:state.dvdt}, over);
+
+let simTimer = null, simBusy = false, simQueued = false;
+function scheduleSim(){
+  if(simTimer) return;
+  simTimer = setTimeout(()=>{ simTimer=null; runSim(); }, 25);
+}
+async function runSim(){
+  if(simBusy){ simQueued = true; return; }
+  simBusy = true;
+  try{
+    last = decode(await simRaw(params()));
+    // Family curves for transistors: stepped control bias.
+    familyCurves = [];
+    if(DEVICES[state.dev].ctrl && state.dev!==9){
+      const [c0,c1] = ctrlRange();
+      for(let k=1;k<=4;k++){
+        const vc = c0 + (c1-c0)*k/5;
+        if(Math.abs(vc-state.vc) < (c1-c0)*0.08) continue;
+        const o = decode(await simRaw(params({vc})));
+        familyCurves.push({vc, v:o.ivV, i:o.ivI});
+      }
+    }
+    // Era comparison rows.
+    eraRows = [];
+    for(let era=0; era<=6; era++){
+      const over = {era};
+      if(state.cmpTypical){
+        const [v,vc,light] = typicalBias(state.dev, era);
+        over.v=v; over.vc=vc; over.light=light;
+      }
+      eraRows.push(decode(await simRaw(params(over))));
+    }
+    render();
+    scheduleDD();
+  }catch(err){
+    $("verdict").textContent = "core unreachable: "+err.message;
+  }
+  simBusy = false;
+  if(simQueued){ simQueued=false; runSim(); }
+}
+
+// ---------------- formatting & panels ----------------
+function fmtI(i){
+  const a=Math.abs(i);
+  if(a>=1) return i.toFixed(3)+" A";
+  if(a>=1e-3) return (i*1e3).toFixed(3)+" mA";
+  if(a>=1e-6) return (i*1e6).toFixed(3)+" µA";
+  if(a>=1e-9) return (i*1e9).toFixed(3)+" nA";
+  if(a>=1e-12) return (i*1e12).toFixed(3)+" pA";
+  return i.toExponential(2)+" A";
+}
+function fmtT(ns){
+  if(ns<1) return (ns*1000).toFixed(0)+" ps";
+  if(ns<1000) return ns.toFixed(ns<10?2:0)+" ns";
+  if(ns<1e6) return (ns/1000).toFixed(2)+" µs";
+  return (ns/1e6).toFixed(2)+" ms";
+}
+function fmtCap(pf){
+  if(pf<0.001) return (pf*1000).toFixed(2)+" fF";
+  if(pf<1) return (pf*1000).toFixed(1)+" fF";
+  return pf.toFixed(2)+" pF";
+}
+function eraInfo(){ return ERAS[DEVICES[state.dev].fam][state.era]; }
+
+function render(){
+  if(!last) return;
+  const o = last, dev = DEVICES[state.dev], era = eraInfo();
+  $("deviceTitle").textContent = `Inside the device — ${dev.name}, ${era.yr} ${era.nm}`;
+  $("eraCard").innerHTML = `<span class="yr">${era.yr}</span> <span class="nm">${era.nm}</span>
+    <div class="nt"><b>${era.mat}</b> · feature ≈ ${o.feature>=1?o.feature.toFixed(0)+" µm":(o.feature*1000).toFixed(0)+" nm"}
+    · Eg ${o.eg.toFixed(2)} eV · ni 10^${o.logNi.toFixed(1)} cm⁻³</div><div class="nt">${era.note}</div>`;
+  const verdicts = ["● SAFE","● STRESSED","● FAILING","● DESTROYED"];
+  const vcol = ["var(--good)","var(--warn)","#ff9f57","var(--bad)"][o.verdict];
+  const vb = $("verdict");
+  vb.textContent = verdicts[o.verdict]+" — "+REGIMES[o.regime];
+  vb.style.color = vcol; vb.style.borderColor = vcol;
+  $("heatNote").textContent = o.tj>60 ? `· junction glowing at ${o.tj.toFixed(0)} °C` : "";
+
+  const cards = [
+    ["Main current", fmtI(o.current), dev.main+" = "+state.v.toFixed(2)+" V"],
+    ["Power / Tj", o.power.toFixed(o.power<0.01?4:3)+" W", "Tj "+o.tj.toFixed(1)+" °C (amb "+state.temp+" °C)"],
+    [state.dev<=4?"Dynamic conductance":"Transconductance gm",
+      o.gm>=1?o.gm.toFixed(2)+" mS":(o.gm*1000).toFixed(1)+" µS",
+      "gds "+(o.gds>=1?o.gds.toFixed(2)+" mS":(o.gds*1000).toFixed(1)+" µS")],
+    ["Gain", o.gain>=100?o.gain.toExponential(2):o.gain.toFixed(2),
+      state.dev===5?"β = Ic/Ib":state.dev<=4?"rectification ratio":"gm/gds intrinsic"],
+    ["fT / capacitance", o.ft>=1?o.ft.toFixed(2)+" GHz":(o.ft*1000).toFixed(1)+" MHz", fmtCap(o.capPf)],
+    ["Breakdown / leakage", o.vbr.toFixed(o.vbr<10?2:0)+" V", "leakage "+fmtI(o.leak)],
+    ["Depletion / Emax", o.deplUm.toFixed(3)+" µm", o.emax.toFixed(0)+" kV/cm peak field"],
+    ["Switching", fmtT(o.delay+o.storage), "delay "+fmtT(o.delay)+" · storage/tail "+fmtT(o.storage)],
+    ["Charge / Eswitch", o.charge<1?(o.charge*1000).toFixed(1)+" fC":o.charge.toFixed(2)+" pC",
+      o.eSwitch<1?(o.eSwitch*1000).toFixed(1)+" fJ":o.eSwitch.toFixed(2)+" pJ"],
+  ];
+  if(state.dev===3) cards.push(["Light", o.optMw>0?o.optMw.toFixed(3)+" mW out":fmtI(o.iphoto)+" photocurrent",
+    "λ "+o.lambda.toFixed(0)+" nm · eff "+o.eff.toFixed(1)+" %"]);
+  if(state.dev===6) cards.push(["Subthreshold slope", o.subSlope.toFixed(0)+" mV/dec",
+    "Vth "+o.vbiVth.toFixed(2)+" V · DIBL-era feature "+o.feature+" µm"]);
+  if(state.dev===5) cards.push(["Base current / Early", fmtI(o.ctrl), "VA ≈ "+o.early.toFixed(0)+" V"]);
+  if(state.dev===9) cards.push(["Regenerative α₁+α₂", o.alpha.toFixed(2),
+    o.alpha>=1?"≥1: latched, gate lost control":"<1: blocking; holding I ≈ "+fmtI(o.holding)]);
+  $("cards").innerHTML = cards.map(c=>
+    `<div class="card"><div class="k">${c[0]}</div><div class="v">${c[1]}</div><div class="s">${c[2]}</div></div>`).join("");
+
+  renderExplain(o);
+  renderFailure(o);
+  renderEraTable();
+  drawProfile(); drawIV(); drawTransient();
+}
+
+function renderExplain(o){
+  const d = state.dev, lines = [];
+  const drift = o.vdrift>=1e6 ? (o.vdrift/1e5).toFixed(1)+"×10⁵ cm/s (near saturation velocity)"
+    : o.vdrift.toExponential(1)+" cm/s";
+  if(d<=4){
+    if(o.regime===3) lines.push("Reverse field is so high that carriers avalanche: each impact ionisation creates a new electron–hole pair, and the pairs multiply. This is breakdown — useful in a Zener, fatal if energy is unlimited.");
+    else if(o.regime===6) lines.push("Band-to-band tunnelling: electrons tunnel through the thin degenerate junction. Raising V misaligns the bands, so current <b>falls</b> as voltage rises — negative resistance, once used for oscillators and fast switches.");
+    else if(o.regime===7 && o.current>0) lines.push(`Forward injection floods the junction with minority carriers; in this direct-gap material they recombine radiatively, emitting photons at λ≈${o.lambda.toFixed(0)} nm (Eg=${o.eg.toFixed(2)} eV). Efficiency droops at high current density.`);
+    else if(o.regime===7) lines.push("Photons create electron–hole pairs; the built-in field sweeps electrons to N and holes to P before they can recombine. That separation is the photocurrent — the junction is a generator.");
+    else if(o.current>1e-6) lines.push("Forward bias lowers the barrier by qV: majority carriers spill over, become minority carriers on the other side, and diffuse away recombining. Current grows e^(V/nVt) — a decade every ~60–120 mV.");
+    else if(state.v<-0.1) lines.push("Reverse bias widens the depletion region and raises the barrier. Only thermally generated minority carriers are swept across — the tiny leakage. The junction is a voltage-variable capacitor now.");
+    else lines.push("At equilibrium diffusion across the junction is exactly cancelled by drift in the built-in field. Net current zero, but the depletion region and its field are very much there.");
+    if(d===1) lines.push("Schottky conduction is majority-carrier thermionic emission over the metal barrier — lower turn-on than PN and almost no stored minority charge, so it switches off instantly. Reverse leakage grows by image-force barrier lowering.");
+    if(d===2) lines.push("Heavy doping makes the depletion layer thin enough for Zener tunnelling below ~5 V and avalanche above it; the ~5.6 V crossover has near-zero temperature coefficient — hence voltage references.");
+  } else if(d===5){
+    lines.push("The base–emitter junction injects electrons into the thin P base. Almost all diffuse across the base (watch the near-linear minority gradient in the carrier profile) and are swept into the collector; only a few percent recombine or exit the base terminal. That ratio is β.");
+    if(o.regime===2) lines.push("<b>Saturation:</b> the collector junction is forward-biased too, the base floods with stored charge, and turn-off will wait for that charge to leave — storage time.");
+    if(o.regime===0) lines.push("Vbe is below turn-on: no injection, only leakage (ICEO ≈ β·ICBO). Germanium eras leak orders of magnitude more — try era 1 at 85 °C.");
+  } else if(d===6){
+    if(o.regime===4) lines.push(`Subthreshold: no inversion layer yet, but diffusion current still flows, rising a decade every ${o.subSlope.toFixed(0)} mV of Vgs. This leakage, multiplied by billions of transistors, sets modern standby power.`);
+    else if(o.regime===8) lines.push("Linear region: the gate-induced inversion channel is a voltage-controlled resistor from source to drain. Electrons drift along it; channel charge is roughly uniform.");
+    else lines.push("Saturation: the channel pinches off near the drain (inversion charge → 0 there), so current is set by Vgs, not Vds. Carriers cross the pinch-off region at saturation velocity — watch them accelerate at the drain end.");
+    lines.push("The gate itself draws ~no DC current (insulated); signals charge and discharge the gate capacitance. Switching energy ≈ C·V² — why voltage scaling mattered so much.");
+  } else if(d===7){
+    lines.push("Reverse-biased P gates squeeze the N channel from the sides. Vgs controls the channel cross-section; at pinch-off the depletion regions meet and current saturates (then stops). Depletion-mode: on at Vgs=0.");
+  } else if(d===8){
+    lines.push("A MOSFET gate controls a bipolar drift region: injected holes flood the N- drift layer (conductivity modulation), so a 1200 V device drops only ~2 V when on. The price is the turn-off tail current while stored charge recombines.");
+  } else if(d===9){
+    if(o.regime===5) lines.push("<b>Latched:</b> α₁+α₂ ≥ 1, the two internal transistors drive each other. The gate has lost control — only dropping anode current below holding current turns it off. This same structure is CMOS latch-up, the failure mode.");
+    else lines.push("Blocking: the centre junction holds off the voltage. Gate current (or dv/dt displacement current, or heat, or light) raises α₁+α₂ toward 1 and triggers regenerative turn-on.");
+  }
+  lines.push(`Peak field ${o.emax.toFixed(0)} kV/cm · carrier drift velocity up to ${drift} · depletion width ${o.deplUm.toFixed(3)} µm · Tj ${o.tj.toFixed(1)} °C.`);
+  $("explain").innerHTML = "<ul>"+lines.map(l=>"<li>"+l+"</li>").join("")+"</ul>";
+}
+
+function renderFailure(o){
+  const rows = [
+    ["Voltage / breakdown", o.vRatio], ["Junction temperature", o.tjRatio],
+    ["SOA / current & power", o.soa], ["Thermal runaway Rth·dP/dT", o.runaway],
+    ["Gate oxide field (TDDB)", o.oxide], ["Electromigration J", o.em],
+    ["Latch-up / dv/dt", o.latch], ["ESD energy", o.esd],
+  ].filter(r=>r[1]>0.001 || r[0].startsWith("Voltage"));
+  $("failure").innerHTML = rows.map(([name,r])=>{
+    const col = r>=1?"var(--bad)":r>=0.65?"var(--warn)":"var(--good)";
+    return `<div class="bar"><div class="lab"><span>${name}</span><b>${r.toFixed(2)}</b></div>
+      <div class="track"><div class="fill" style="width:${Math.min(100,r/1.6*100)}%;background:${col}"></div></div></div>`;
+  }).join("");
+  const mttf = o.mttf>=1e9 ? ">10⁹ h (not the limiter)" :
+    o.mttf>=8760 ? (o.mttf/8760).toFixed(1)+" years" : o.mttf.toFixed(1)+" h";
+  $("failureNote").innerHTML =
+    `<b>Dominant mechanism: ${FAILURES[o.domFail]}.</b> ${FAIL_WHY[o.domFail]}<br>`+
+    `Estimated MTTF at this stress: <b>${mttf}</b> · degradation after ${Math.round(state.hours).toLocaleString()} h ≈ ${o.degr.toFixed(2)} %.`;
+}
+
+function renderEraTable(){
+  const head = `<tr><th>Era</th><th>Bias</th><th>Current</th><th>Leakage</th><th>Vbr</th>
+    <th>fT</th><th>Gain</th><th>Tj</th><th>Verdict</th></tr>`;
+  const body = eraRows.map((o,era)=>{
+    const info = ERAS[DEVICES[state.dev].fam][era];
+    const [v,vc] = state.cmpTypical ? typicalBias(state.dev,era) : [state.v,state.vc];
+    const bias = DEVICES[state.dev].ctrl ? `${v} V / ${vc}` : `${v} V`;
+    return `<tr class="${era===state.era?'cur':''}"><td><b>${info.yr}</b> ${info.nm}</td>
+      <td>${bias}</td><td>${fmtI(o.current)}</td><td>${fmtI(o.leak)}</td>
+      <td>${o.vbr.toFixed(o.vbr<10?1:0)} V</td>
+      <td>${o.ft>=1?o.ft.toFixed(1)+" GHz":(o.ft*1000).toFixed(0)+" MHz"}</td>
+      <td>${o.gain>=1000?o.gain.toExponential(1):o.gain.toFixed(1)}</td>
+      <td>${o.tj.toFixed(0)} °C</td>
+      <td>${["safe","stressed","failing","destroyed"][o.verdict]}</td></tr>`;
+  }).join("");
+  $("eraTable").innerHTML = head+body;
+}
+
+// ---------------- charts ----------------
+function axes(ctx,W,H,x0,x1,y0,y1,xlab,ylab){
+  ctx.strokeStyle="#26335a"; ctx.fillStyle="#9fb0d0"; ctx.font="12px system-ui";
+  ctx.strokeRect(46,10,W-60,H-44);
+  ctx.fillText(ylab,6,20);
+  ctx.fillText(xlab,W/2-30,H-6);
+  ctx.fillText(y1.toPrecision(2),4,24);
+  ctx.fillText(y0.toPrecision(2),4,H-36);
+  ctx.fillText(x0.toPrecision(2),40,H-20);
+  const t=x1.toPrecision(2); ctx.fillText(t,W-14-ctx.measureText(t).width,H-20);
+  return {px:x=>46+(x-x0)/(x1-x0)*(W-60), py:y=>10+(y1-y)/(y1-y0)*(H-44)};
+}
+function line(ctx,X,Y,color,width=2){
+  ctx.strokeStyle=color; ctx.lineWidth=width; ctx.beginPath();
+  for(let i=0;i<X.length;i++){ const x=X[i],y=Y[i];
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); }
+  ctx.stroke(); ctx.lineWidth=1;
+}
+function drawProfile(){
+  if(!last) return;
+  const c=$("profileCanvas"),ctx=c.getContext("2d"),W=c.width,H=c.height,o=last;
+  ctx.clearRect(0,0,W,H);
+  if(state.profile==="bands"){
+    const all=[...o.ec,...o.ev,...o.efn];
+    let y0=Math.min(...all)-0.2,y1=Math.max(...all)+0.2;
+    const {px,py}=axes(ctx,W,H,-1,1,y0,y1,"position across device →","energy (eV)");
+    line(ctx,[...o.x].map(px),[...o.ec].map(py),"#57c7ff",2.5);
+    line(ctx,[...o.x].map(px),[...o.ev].map(py),"#ffb257",2.5);
+    line(ctx,[...o.x].map(px),[...o.efn].map(py),"#3ddc97",1.5);
+    line(ctx,[...o.x].map(px),[...o.efp].map(py),"#b78bff",1.5);
+    ctx.fillStyle="#57c7ff";ctx.fillText("Ec conduction band",56,26);
+    ctx.fillStyle="#ffb257";ctx.fillText("Ev valence band",56,42);
+    ctx.fillStyle="#3ddc97";ctx.fillText("Efn electron quasi-Fermi",56,58);
+    ctx.fillStyle="#b78bff";ctx.fillText("Efp hole quasi-Fermi",56,74);
+    $("profileNote").textContent="Band bending = the built-in + applied field. Forward bias flattens the hill carriers must climb; reverse bias steepens it. Quasi-Fermi splitting ≈ applied voltage.";
+  }else if(state.profile==="carriers"){
+    const {px,py}=axes(ctx,W,H,-1,1,0,21,"position across device →","log10 concentration (cm⁻³)");
+    line(ctx,[...o.x].map(px),[...o.logn].map(py),"#57c7ff",2.5);
+    line(ctx,[...o.x].map(px),[...o.logp].map(py),"#ffb257",2.5);
+    ctx.fillStyle="#57c7ff";ctx.fillText("electrons n(x)",56,26);
+    ctx.fillStyle="#ffb257";ctx.fillText("holes p(x)",56,42);
+    $("profileNote").textContent="Majority carriers sit at the doping level; minority injection shows as the raised tail across the junction/base. In a BJT the near-linear electron gradient across the base is transistor action itself.";
+  }else{
+    const emax=Math.max(...o.efield,1);
+    const {px,py}=axes(ctx,W,H,-1,1,0,emax*1.1,"position across device →","E field (kV/cm)");
+    line(ctx,[...o.x].map(px),[...o.efield].map(py),"#ff6b6b",2.5);
+    const py2=y=>10+(1-y)*(H-44);
+    line(ctx,[...o.x].map(px),[...o.jn].map(py2),"#57c7ff",2);
+    ctx.fillStyle="#ff6b6b";ctx.fillText("electric field |E(x)|",56,26);
+    ctx.fillStyle="#57c7ff";ctx.fillText("electron share of current Jn/(Jn+Jp)",56,42);
+    $("profileNote").textContent="Field peaks inside the depletion region (or at the MOSFET drain pinch-off). Where the electron share changes along x, current converts between electrons and holes via recombination/injection.";
+  }
+}
+
+// ---------------- real-part datasheet overlays ----------------
+// Typical datasheet points (25 C), approx. digitised from manufacturer
+// typical-characteristic curves; limits in notes. [Vmain, I, Vctrl]
+const REAL_PARTS = {
+  0:{name:"1N4148", note:"Vf≤1.0 V @10 mA, IR≤25 nA @20 V, Vbr≥100 V, trr≤4 ns",
+     pts:[[0.55,1e-4,0],[0.62,1e-3,0],[0.72,1e-2,0],[0.87,0.1,0],[-20,-2.5e-8,0]]},
+  5:{name:"2N2222A", note:"hFE 100–300 @150 mA/10 V, Vce(sat)≤0.3 V @150/15 mA, fT≥300 MHz",
+     pts:[[5,0.015,0.72],[5,0.03,0.74],[5,0.07,0.77],[5,0.13,0.80],[10,0.15,0.80]]},
+  6:{name:"IRF540", note:"Vth 2–4 V, RDS(on) typ 49 mΩ @Vgs=10 V/17 A, ID 28 A, Qg≤72 nC",
+     pts:[[5,8,5],[5,18,6],[5,30,7],[0.83,17,10],[2,28,10]]},
+};
+function realPartOverlay(ctx,px,py,tf,o){
+  const rp = REAL_PARTS[state.dev];
+  if(!rp || !$("ivReal") || !$("ivReal").checked) return null;
+  ctx.fillStyle="#ff7ab6"; ctx.strokeStyle="#0b1020";
+  const ratios=[];
+  for(const [v,i,vc] of rp.pts){
+    if(v<o.ivMin||v>o.ivMax) continue;
+    const X=px(v), Y=py(tf(i));
+    ctx.beginPath();ctx.arc(X,Y,5,0,7);ctx.fill();ctx.stroke();
+    if(wasm && wasm.semi_sim){
+      const p=params();
+      const ptr=wasm.semi_sim(p.dev,p.era,v,vc,25,0,state.geom,0,1000,0,1);
+      const flat=new Float64Array(wasm.memory.buffer,ptr,wasm.semi_len());
+      const model=flat[2];
+      if(Math.abs(i)>1e-7 && Math.abs(model)>1e-15) ratios.push(Math.abs(model/i));
+    }
+  }
+  ctx.fillStyle="#ff7ab6";ctx.font="bold 13px system-ui";ctx.textAlign="left";
+  ctx.fillText("● "+rp.name+" datasheet typical",56,26);
+  ratios.sort((a,b)=>a-b);
+  const med = ratios.length?ratios[Math.floor(ratios.length/2)]:null;
+  return {rp,med};
+}
+
+// ---------------- SPICE export + Monte Carlo ----------------
+async function runSpiceMc(){
+  let f;
+  if(wasm && wasm.semi_spice){
+    let ptr = wasm.semi_spice(state.dev, state.era);
+    let codes = new Float64Array(wasm.memory.buffer, ptr, wasm.semi_len()).slice();
+    $("spiceText").value = String.fromCharCode(...codes);
+    ptr = wasm.semi_mc(state.dev, state.era, state.v, state.vc, 42);
+    f = new Float64Array(wasm.memory.buffer, ptr, wasm.semi_len()).slice();
+  }else{
+    // Desktop GUI (no embedded WASM): same core via /api/spice.
+    const q = new URLSearchParams({d:state.dev,e:state.era,v:state.v,vc:state.vc});
+    const j = await (await fetch("/api/spice?"+q.toString())).json();
+    $("spiceText").value = j.model;
+    f = Float64Array.from(j.mc);
+  }
+  const [n,mean,std,p5,p50,p95,leak50,leak95,safe] = f;
+  $("mcStats").innerHTML =
+    "n="+n+" · I mean "+fmtI(mean)+" σ "+fmtI(std)+
+    " · p5 "+fmtI(p5)+" · median "+fmtI(p50)+" · p95 "+fmtI(p95)+
+    " · leakage p95 "+fmtI(leak95)+" · safe verdict "+(safe*100).toFixed(0)+"%"+
+    "<br>Variation: doping ±0.15 dex, geometry lognormal σ=0.25, T ±10 °C (1σ each), seed 42.";
+  const c=$("mcCanvas"),ctx=c.getContext("2d"),W=c.width,H=c.height;
+  ctx.clearRect(0,0,W,H);
+  const hist=f.slice(9), mx=Math.max(...hist,1);
+  const bw=(W-70)/hist.length;
+  ctx.fillStyle="#57c7ff";
+  hist.forEach((h,i)=>{
+    const bh=(H-50)*h/mx;
+    ctx.fillRect(50+i*bw, H-34-bh, bw-2, bh);
+  });
+  ctx.fillStyle="#9fb0d0";ctx.font="12px system-ui";ctx.textAlign="left";
+  ctx.fillText("log10 |I| histogram, bins 0.5 dex from 1e-12 A",50,18);
+  for(let e=-12;e<=1;e+=3){
+    const x=50+((e+12)/0.5)*bw;
+    ctx.fillText("1e"+e,x,H-14);
+  }
+}
+const REAL_PRESETS=[
+  {dev:0,era:3,geom:4,v:0.72,vc:0},
+  {dev:5,era:3,geom:13,v:5,vc:0.8},
+  {dev:6,era:3,geom:40000,v:1,vc:6},
+];
+function applyRealPreset(i){
+  const pr=REAL_PRESETS[i];
+  state.era=pr.era; state.geom=pr.geom;
+  const eraSlider=$("era"); if(eraSlider) eraSlider.value=pr.era;
+  selectDevice(pr.dev);
+  state.v=pr.v; state.vc=pr.vc; state.temp=25; state.doping=0;
+  syncSliders(); scheduleSim();
+}
+function drawIV(){
+  if(!last) return;
+  const c=$("ivCanvas"),ctx=c.getContext("2d"),W=c.width,H=c.height,o=last;
+  ctx.clearRect(0,0,W,H);
+  const tf = i => state.ivLog ? Math.sign(i)*Math.log10(1+Math.abs(i)/1e-12) : i;
+  let ys=[...o.ivI].map(tf);
+  for(const f of familyCurves) ys=ys.concat([...f.i].map(tf));
+  const rp0 = REAL_PARTS[state.dev];
+  if(rp0 && $("ivReal") && $("ivReal").checked)
+    for(const [v,i] of rp0.pts) if(v>=o.ivMin&&v<=o.ivMax) ys.push(tf(i));
+  let y0=Math.min(...ys,0),y1=Math.max(...ys,0);
+  if(y1-y0<1e-9){y1+=1;y0-=1;}
+  const pad=(y1-y0)*0.08; y0-=pad; y1+=pad;
+  const {px,py}=axes(ctx,W,H,o.ivMin,o.ivMax,y0,y1,DEVICES[state.dev].main+" (V)",
+    state.ivLog?"sign·log10(1+|I|/pA)":"I (A)");
+  ctx.strokeStyle="#33415e";ctx.beginPath();
+  ctx.moveTo(px(Math.max(o.ivMin,Math.min(o.ivMax,0))),10);
+  ctx.lineTo(px(Math.max(o.ivMin,Math.min(o.ivMax,0))),H-34);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(46,py(0));ctx.lineTo(W-14,py(0));ctx.stroke();
+  for(const f of familyCurves)
+    line(ctx,[...f.v].map(px),[...f.i].map(i=>py(tf(i))),"rgba(159,176,208,0.45)",1.2);
+  line(ctx,[...o.ivV].map(px),[...o.ivI].map(i=>py(tf(i))),"#57c7ff",2.5);
+  const ox=px(Math.max(o.ivMin,Math.min(o.ivMax,state.v))), oy=py(tf(o.current));
+  ctx.fillStyle="#ffd257";ctx.beginPath();ctx.arc(ox,oy,6,0,7);ctx.fill();
+  ctx.strokeStyle="#0b1020";ctx.stroke();
+  const ov = realPartOverlay(ctx,px,py,tf,o);
+  $("ivNote").textContent = "operating point "+fmtI(o.current)+
+    (ov ? " · "+ov.rp.name+": "+ov.rp.note+
+      (ov.med!==null ? " · model/datasheet ratio "+ov.med.toPrecision(2)+" (area/width scale ×"+(1/Math.max(ov.med,1e-9)).toPrecision(2)+" would match)" : "")
+      : "");
+}
+function drawTransient(){
+  if(!last) return;
+  const c=$("tranCanvas"),ctx=c.getContext("2d"),W=c.width,H=c.height,o=last;
+  ctx.clearRect(0,0,W,H);
+  const {px,py}=axes(ctx,W,H,0,1,-0.55,1.15,"time (normalised) →","normalised signal");
+  line(ctx,[...o.trT].map(px),[...o.trIn].map(py),"#9fb0d0",1.5);
+  line(ctx,[...o.trT].map(px),[...o.trOut].map(py),"#3ddc97",2.5);
+  ctx.fillStyle="#9fb0d0";ctx.fillText("drive",56,26);
+  ctx.fillStyle="#3ddc97";ctx.fillText("device current / output",56,42);
+  $("tranNote").textContent =
+    `Delay ${fmtT(o.delay)} · storage/tail ${fmtT(o.storage)} · rise ${fmtT(o.rise)} · fall ${fmtT(o.fall)} · `+
+    `charge ${o.charge<1?(o.charge*1000).toFixed(1)+" fC":o.charge.toFixed(2)+" pC"} · Eswitch `+
+    `${o.eSwitch<1?(o.eSwitch*1000).toFixed(1)+" fJ":o.eSwitch.toFixed(2)+" pJ"}. `+
+    (state.dev===1?"Schottky: majority-carrier only, so almost no stored charge to remove.":
+     state.dev===5?"BJT saturation stores base charge; turn-off waits for it (storage time).":
+     state.dev===8?"IGBT tail current: stored drift-region charge recombines after the MOS channel closes.":
+     state.dev===9?"SCR cannot be gated off; current must fall below holding current.":
+     state.dev<=4?"PN junction: reverse-recovery undershoot while stored minority charge is swept out.":
+     "Gate charge / channel transit sets the speed; no minority storage in a MOSFET.");
+}
+
+// ---------------- animated device cross-section ----------------
+const particles=[];
+for(let i=0;i<260;i++) particles.push({
+  x:Math.random(), y:Math.random(), hole:i%5<2,
+  seed:Math.random()*1000, flash:0, vx:0});
+// Sample an x position with probability ~ carrier density profile
+// (dynamic range compressed: weight = 10^((log10 density - 16)/1.2)),
+// so particles accumulate where carriers actually are and the depletion
+// zone stays visibly empty.
+function sampleDensityX(logArr){
+  let total=0; const w=new Float64Array(logArr.length);
+  for(let i=0;i<logArr.length;i++){ w[i]=Math.pow(10,(logArr[i]-16)/1.2); total+=w[i]; }
+  let r=Math.random()*total;
+  for(let i=0;i<logArr.length;i++){ r-=w[i]; if(r<=0) return i/(logArr.length-1); }
+  return Math.random();
+}
+function profileAt(arr,x){
+  const pos=Math.max(0,Math.min(1,x))*(arr.length-1);
+  const i=Math.min(arr.length-2,Math.floor(pos)), f=pos-i;
+  return arr[i]*(1-f)+arr[i+1]*f;
+}
+let photons=[];
+function drawDevice(t){
+  const c=$("deviceCanvas"),ctx=c.getContext("2d"),W=c.width,H=c.height;
+  ctx.clearRect(0,0,W,H);
+  if(!last){ requestAnimationFrame(drawDevice); return; }
+  const o=last, dev=DEVICES[state.dev];
+  const x0=70,x1=W-70,y0=78,y1=H-64,bw=(x1-x0)/3;
+  // heat glow
+  if(o.tj>45){
+    const a=Math.min(0.5,(o.tj-45)/220);
+    const g=ctx.createRadialGradient(W/2,(y0+y1)/2,40,W/2,(y0+y1)/2,W/2);
+    g.addColorStop(0,`rgba(255,80,40,${a})`); g.addColorStop(1,"rgba(255,80,40,0)");
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  }
+  // region blocks
+  const regionBlocks = state.dev<=4
+    ? [[dev.regions[0][0],dev.regions[0][1],0,0.5],[dev.regions[2][0],dev.regions[2][1],0.5,1]]
+    : dev.regions.map((r,i)=>[r[0],r[1],i/dev.regions.length,(i+1)/dev.regions.length]);
+  regionBlocks.forEach((r,i)=>{
+    const rx0=x0+r[2]*(x1-x0), rw=(r[3]-r[2])*(x1-x0);
+    ctx.fillStyle=r[1];
+    ctx.fillRect(rx0,y0,rw-3,y1-y0);
+    ctx.strokeStyle="#3a4a7a"; ctx.strokeRect(rx0,y0,rw-3,y1-y0);
+    ctx.fillStyle="#e8edf9"; ctx.font="bold 15px system-ui"; ctx.textAlign="center";
+    ctx.fillText(r[0],rx0+rw/2,y0+24);
+    ctx.textAlign="left";
+  });
+  // depletion zone shading (width from core, log-scaled for visibility)
+  const depFrac=Math.min(0.34,0.05+0.07*Math.log10(Math.max(o.deplUm,0.001)+1)+ (state.v<0?0.05:0));
+  const depX = state.dev<=4||state.dev>=8 ? x0+(x1-x0)/2 : state.dev===5 ? x0+2*bw : x0+bw*1.7;
+  ctx.fillStyle="rgba(255,210,87,0.13)";
+  ctx.fillRect(depX-depFrac*bw/2,y0,depFrac*bw,y1-y0);
+  ctx.fillStyle="#ffd257"; ctx.font="12px system-ui"; ctx.textAlign="center";
+  ctx.fillText("depletion "+o.deplUm.toFixed(2)+" µm",depX,y1+18); ctx.textAlign="left";
+  // fixed ionised dopants left behind in the depletion zone
+  ctx.font="bold 16px system-ui"; ctx.textAlign="center";
+  for(let gx=depX-depFrac*bw/2+12; gx<depX+depFrac*bw/2-6; gx+=26){
+    for(let gy=y0+52; gy<y1-16; gy+=34){
+      const donor = gx>depX;
+      ctx.fillStyle=donor?"rgba(87,199,255,0.85)":"rgba(255,178,87,0.85)";
+      ctx.fillText(donor?"+":"−",gx,gy);
+    }
+  }
+  ctx.textAlign="left";
+  // era-specific structure flourishes
+  ctx.strokeStyle="#c9d6f2"; ctx.lineWidth=2;
+  if(state.era===0 && state.dev<=5){
+    // cat-whisker / point contact
+    ctx.beginPath(); ctx.moveTo(x0+bw*0.4,y0-46); ctx.lineTo(x0+bw,y0+8); ctx.stroke();
+    ctx.fillStyle="#c9d6f2"; ctx.font="12px system-ui";
+    ctx.fillText("whisker wire — hunt for the sensitive spot",x0+bw*0.15,y0-52);
+  }
+  if(state.dev===6 && state.era===5){
+    ctx.fillStyle="#ffd257";
+    for(let i=0;i<3;i++) ctx.fillRect(x0+bw+40+i*70,y0-34,26,34);
+    ctx.fillStyle="#c9d6f2"; ctx.font="12px system-ui";
+    ctx.fillText("FinFET: gate wraps 3 sides of each fin",x0+bw+30,y0-44);
+  }
+  if(state.dev===6 && state.era===6){
+    ctx.fillStyle="#ffd257";
+    for(let i=0;i<3;i++) ctx.fillRect(x0+bw+50,y0-16-i*17,bw-100,9);
+    ctx.fillStyle="#c9d6f2"; ctx.font="12px system-ui";
+    ctx.fillText("gate-all-around nanosheets",x0+bw+50,y0-72);
+  }
+  if(state.dev===6 || state.dev===8){
+    // gate electrode + oxide: over the channel (MOSFET middle third,
+    // IGBT P-body quarter)
+    const gw = state.dev===8 ? (x1-x0)/4 : bw;
+    const gx = state.dev===8 ? x0+(x1-x0)/2 : x0+bw;
+    ctx.fillStyle="#ffd257"; ctx.fillRect(gx+18,y0-26,gw-36,12);
+    ctx.fillStyle="rgba(255,210,87,0.35)"; ctx.fillRect(gx+18,y0-14,gw-36,14);
+    ctx.fillStyle="#0b1020"; ctx.font="bold 12px system-ui"; ctx.textAlign="center";
+    ctx.fillText("GATE "+state.vc.toFixed(2)+" V",gx+gw/2,y0-16); ctx.textAlign="left";
+    // inversion channel glow
+    if(o.alpha>0.05){
+      ctx.fillStyle=`rgba(87,199,255,${0.15+0.45*o.alpha})`;
+      const pinch = Math.min(1,Math.abs(state.v)/Math.max(0.2,Math.abs(state.vc-o.vbiVth)));
+      ctx.beginPath();
+      ctx.moveTo(gx,y0+8);
+      ctx.lineTo(gx+gw,y0+8+26*pinch*o.alpha);
+      ctx.lineTo(gx+gw,y0+20+26*pinch*o.alpha);
+      ctx.lineTo(gx,y0+20);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle="#57c7ff"; ctx.font="12px system-ui";
+      ctx.fillText(state.dev===8?"inversion channel in P body":"inversion channel (pinches at drain)",gx+10,y0+44);
+    }
+  }
+  if(state.dev===7){
+    ctx.fillStyle="#5a2b3d";
+    ctx.fillRect(x0+bw+30,y0,bw-60,44); ctx.fillRect(x0+bw+30,y1-44,bw-60,44);
+    ctx.fillStyle="#e8edf9"; ctx.font="12px system-ui"; ctx.textAlign="center";
+    ctx.fillText("P gate",x0+bw*1.5,y0+26); ctx.fillText("P gate",x0+bw*1.5,y1-18);
+    ctx.textAlign="left";
+  }
+  // terminals
+  ctx.fillStyle="#e8edf9"; ctx.font="bold 14px system-ui";
+  ctx.fillText(dev.terms[0],x0,y0-14);
+  const rt=dev.terms[1]+"  "+state.v.toFixed(2)+" V";
+  ctx.fillText(rt,x1-ctx.measureText(rt).width,y0-14);
+  ctx.strokeStyle="#57c7ff"; ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(x0-26,(y0+y1)/2);ctx.lineTo(x0,(y0+y1)/2);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x1,(y0+y1)/2);ctx.lineTo(x1+26,(y0+y1)/2);ctx.stroke();
+  ctx.lineWidth=1;
+
+  // Particle motion driven by the computed 1-D profiles:
+  //  - respawn positions sampled from log n / log p => accumulation zones
+  //  - brightness/size from local log density => majority vs minority
+  //  - velocity from local field + electron/hole current share (o.jn)
+  const logI=Math.log10(Math.abs(o.current)+1e-15);
+  const speed=Math.max(0,Math.min(1,(logI+11)/11));       // 0..1
+  const conducting=Math.abs(o.current)>1e-10;
+  const eDir=dev.eDir*(o.current<0?-1:1);
+  const slow=($("slowMo")&&$("slowMo").checked)?0.25:1;
+  let eMaxProf=1; for(const v of o.efield) eMaxProf=Math.max(eMaxProf,Math.abs(v));
+  for(const p of particles){
+    const logArr=p.hole?o.logp:o.logn;
+    // occasional respawn keeps the density map honest as bias changes
+    if(Math.random()<0.004){ p.x=sampleDensityX(logArr); p.y=Math.random(); }
+    const logD=profileAt(logArr,p.x);
+    const share=p.hole?1-profileAt(o.jn,p.x):profileAt(o.jn,p.x);
+    const fieldFrac=Math.min(1,Math.abs(profileAt(o.efield,p.x))/eMaxProf);
+    let vx=0, vy=Math.sin(t/900+p.seed)*0.0004;
+    if(conducting){
+      const dir=p.hole?-eDir:eDir;
+      vx=dir*(0.0003+0.004*speed)*slow*(0.25+1.8*fieldFrac)*(0.3+0.7*Math.max(0,Math.min(1,share)));
+      if(state.dev===6 && !p.hole && p.x>0.3 && p.x<0.7)
+        p.y += ((0.05+0.08*Math.abs(Math.sin(p.seed)))-p.y)*0.02; // hug inversion channel
+      if(state.dev===6 && p.hole && p.x>0.3 && p.x<0.7)
+        p.y += ((0.55+0.4*Math.abs(Math.sin(p.seed)))-p.y)*0.01; // holes pushed into body
+    }
+    p.vx=vx; p.x+=vx; p.y+=vy;
+    if(p.x>1.02||p.x<-0.02){ p.x=sampleDensityX(logArr); p.y=Math.random(); }
+    p.y=Math.max(0.03,Math.min(0.97,p.y));
+    const px=x0+p.x*(x1-x0), py=y0+26+p.y*(y1-y0-40);
+    // brightness/size encode local density: majority bright, minority faint
+    const alpha=Math.max(0.03,Math.min(1,(logD-12.5)/4.5));
+    const rad=2.2+2.6*alpha;
+    if(Math.abs(px-depX)<14 && conducting && Math.random()<0.012*speed+(o.regime===3?0.03:0)) p.flash=1;
+    if(p.flash>0){
+      ctx.strokeStyle=`rgba(255,240,180,${p.flash})`;
+      ctx.beginPath();ctx.arc(px,py,10*(1.2-p.flash)+3,0,7);ctx.stroke();
+      p.flash-=0.06;
+    }
+    // motion trail shows direction unambiguously
+    if(Math.abs(vx)>0.0002){
+      ctx.strokeStyle=p.hole?`rgba(255,178,87,${0.35*alpha})`:`rgba(87,199,255,${0.35*alpha})`;
+      ctx.lineWidth=1.6;
+      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px-vx*(x1-x0)*14,py);ctx.stroke();
+      ctx.lineWidth=1;
+    }
+    if(p.hole){
+      ctx.strokeStyle=`rgba(255,178,87,${alpha})`;ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(px,py,rad,0,7);ctx.stroke();ctx.lineWidth=1;
+    }else{
+      ctx.fillStyle=`rgba(87,199,255,${alpha})`;
+      ctx.beginPath();ctx.arc(px,py,rad*0.85,0,7);ctx.fill();
+    }
+  }
+  // photons: LED emission / solar illumination
+  if(state.dev===3 && o.optMw>0.001 && Math.random()<0.5)
+    photons.push({x:depX,y:(y0+y1)/2+(Math.random()-0.5)*70,vx:(Math.random()-0.5)*2,vy:-2-Math.random()*2,life:1});
+  if(state.dev===3 && state.light>0 && Math.random()<0.6)
+    photons.push({x:x0+Math.random()*(x1-x0),y:y0-50,vx:0.4,vy:2.6,life:1,incoming:true});
+  photons=photons.filter(ph=>ph.life>0 && ph.y>y0-70 && ph.y<y1+10);
+  for(const ph of photons){
+    ph.x+=ph.vx; ph.y+=ph.vy; ph.life-=0.012;
+    ctx.strokeStyle=ph.incoming?"rgba(255,210,87,0.9)":"rgba(150,220,255,0.95)";
+    ctx.beginPath();
+    ctx.moveTo(ph.x,ph.y);
+    ctx.lineTo(ph.x-ph.vx*4,ph.y-ph.vy*4);
+    ctx.stroke();
+    ctx.fillStyle="#fff3b0";ctx.beginPath();ctx.arc(ph.x,ph.y,2.4,0,7);ctx.fill();
+  }
+  if(o.regime===3){
+    ctx.fillStyle="#ff6b6b";ctx.font="bold 17px system-ui";ctx.textAlign="center";
+    ctx.fillText("⚡ AVALANCHE BREAKDOWN — carrier multiplication",W/2,y0-52);
+    ctx.textAlign="left";
+  }
+  if(o.verdict===3){
+    ctx.fillStyle="rgba(255,60,40,0.85)";ctx.font="bold 20px system-ui";ctx.textAlign="center";
+    ctx.fillText("DEVICE DESTROYED (simulated)",W/2,H-14);ctx.textAlign="left";
+  }
+  requestAnimationFrame(drawDevice);
+}
+
+// ---------------- presets & wiring ----------------
+function setBias(v,vc,extra={}){
+  state.v=v; if(vc!==undefined&&vc!==null) state.vc=vc;
+  Object.assign(state,extra); syncSliders(); scheduleSim();
+}
+function presets(){
+  const d=state.dev, list=[];
+  const [tv,tvc,tlight]=typicalBias(d,state.era);
+  list.push(["Normal operation",()=>setBias(tv,tvc,{light:tlight,temp:25,esd:0,dvdt:1})]);
+  if(d<=4){
+    list.push(["Reverse blocking",()=>setBias(-Math.min(20,last?last.vbr*0.5:10),null)]);
+    list.push(["⚡ Breakdown abuse",()=>setBias(-(last?last.vbr*1.35:60),null)]);
+    list.push(["Forward surge",()=>setBias(tv+1.2,null)]);
+  }
+  if(d===3){
+    list.push(["☀ Solar cell, 1 sun",()=>setBias(0.5,null,{light:1})]);
+    list.push(["LED full drive",()=>setBias(tv+0.4,null,{light:0})]);
+  }
+  if(d===4) list.push(["Negative-resistance point",()=>setBias(0.22,null)]);
+  if(d===5){
+    list.push(["Saturation (switch ON)",()=>setBias(0.15,tvc+0.15)]);
+    list.push(["Cutoff (switch OFF)",()=>setBias(10,0)]);
+    list.push(["⚡ Avalanche / SOA abuse",()=>setBias(last?last.vbr*1.1:35,tvc+0.1)]);
+  }
+  if(d===6){
+    list.push(["Subthreshold leakage",()=>setBias(tv,0)]);
+    list.push(["Linear (resistor)",()=>setBias(0.15,tvc+0.8)]);
+    list.push(["⚡ Gate-oxide abuse",()=>setBias(tv,(last?last.vbiVth:1)+4.5)]);
+    list.push(["⚡ ESD strike 4 kV",()=>setBias(tv,tvc,{esd:4})]);
+  }
+  if(d===7) list.push(["Pinched off",()=>setBias(5,-3.5)]);
+  if(d===8){
+    list.push(["⚡ Short-circuit abuse",()=>setBias(60,15)]);
+    list.push(["Gate off, blocking",()=>setBias(40,0)]);
+  }
+  if(d===9){
+    list.push(["Gate trigger → latch",()=>setBias(20,30)]);
+    list.push(["⚡ dv/dt false trigger",()=>setBias(30,0,{dvdt:450})]);
+    list.push(["Blocking",()=>setBias(30,0,{dvdt:1})]);
+  }
+  list.push(["🌡 Hot environment 150 °C",()=>setBias(state.v,state.vc,{temp:150})]);
+  list.push(["❄ Cold −40 °C",()=>setBias(state.v,state.vc,{temp:-40})]);
+  list.push(["⏳ 10 years ageing",()=>setBias(state.v,state.vc,{hours:87600})]);
+  $("presets").innerHTML="";
+  for(const [name,fn] of list){
+    const b=document.createElement("button"); b.textContent=name;
+    b.addEventListener("click",fn); $("presets").appendChild(b);
+  }
+}
+function selectDevice(d,keepEra=true){
+  state.dev=d;
+  document.querySelectorAll("#devGrid button").forEach((b,i)=>b.classList.toggle("on",i===d));
+  if($("typical").checked){
+    const [v,vc,light]=typicalBias(d,state.era);
+    state.v=v; state.vc=vc; state.light=light;
+  }
+  syncSliders(); presets(); scheduleSim();
+}
+// ---------------- 2-D drift-diffusion panel ----------------
+let ddField = "psi", ddData = null, ddTimer = null, ddBusy = false, ddSig = "";
+async function ddRaw(p){
+  if(wasm && wasm.semi_dd){
+    const ptr = wasm.semi_dd(p.dev,p.era,p.v,p.vc,p.temp,p.doping,p.geom,p.light);
+    const len = wasm.semi_len();
+    return new Float64Array(wasm.memory.buffer, ptr, len).slice();
+  }
+  const q = new URLSearchParams({d:p.dev,e:p.era,v:p.v,vc:p.vc,t:p.temp,dop:p.doping,
+    geom:p.geom,light:p.light});
+  const r = await fetch("/api/dd?"+q.toString());
+  const j = await r.json();
+  return Float64Array.from(j.flat);
+}
+function decodeDD(flat){
+  const nx = flat[0]|0, ny = flat[1]|0, n = nx*ny;
+  const o = {nx, ny, wUm:flat[2], hUm:flat[3], iMain:flat[4], iCtrl:flat[5],
+    iOther:flat[6], converged:flat[7]>0.5, residual:flat[8], iters:flat[9]|0,
+    contErr:flat[10], vMain:flat[11], vCtrl:flat[12], clamped:flat[13]>0.5,
+    emax:flat[14], qinv:flat[15], btbt:flat[16]||0, maxEta:flat[17]||0,
+    tjMax:flat[18]||0, tjAvg:flat[19]||0, powerW:flat[20]||0, qshift:flat[21]||0};
+  let i = 32; const take = () => { const a = flat.slice(i,i+n); i+=n; return a; };
+  o.psi=take(); o.logn=take(); o.logp=take(); o.efield=take(); o.logj=take();
+  o.jx=take(); o.jy=take(); o.temp=take();
+  return o;
+}
+function scheduleDD(){
+  if(!$("ddAuto") || !$("ddAuto").checked) return;
+  if(ddTimer) clearTimeout(ddTimer);
+  ddTimer = setTimeout(()=>{ ddTimer=null; runDD(); }, 650);
+}
+async function runDD(force=false){
+  const sig = [state.dev,state.era,state.v,state.vc,state.temp,state.doping,
+    state.geom,state.light].join("|");
+  if(!force && sig===ddSig) return;
+  if(ddBusy){ scheduleDD(); return; }
+  ddBusy = true; ddSig = sig;
+  $("ddStatus").textContent = "solving 2-D…";
+  await new Promise(r=>setTimeout(r,30)); // let status paint before WASM blocks
+  const t0 = performance.now();
+  try{
+    ddData = decodeDD(await ddRaw(params()));
+    const ms = Math.round(performance.now()-t0);
+    drawDD();
+    const o = ddData;
+    const ratio = (last && Math.abs(last.current)>1e-12)
+      ? " · DD/compact = "+(o.iMain/last.current).toPrecision(2) : "";
+    $("ddStatus").textContent = "";
+    $("ddStats").innerHTML =
+      "<b>I<sub>main</sub> 2-D = "+fmtI(o.iMain)+"</b>"+ratio+
+      (Math.abs(o.iCtrl)>1e-12 ? " · I<sub>ctrl</sub> 2-D = "+fmtI(o.iCtrl) : "")+
+      " · grid "+o.nx+"×"+o.ny+", "+o.wUm.toFixed(2)+"×"+o.hUm.toFixed(2)+" µm"+
+      " · "+(o.converged?"converged":"<b>not fully converged</b>")+
+      " (residual "+o.residual.toExponential(1)+" V, "+o.iters+" Gummel iters, "+ms+" ms)"+
+      " · E<sub>max</sub> "+o.emax.toFixed(0)+" kV/cm"+
+      " · <b>T<sub>j</sub> "+o.tjAvg.toFixed(1)+" °C</b> (max "+o.tjMax.toFixed(1)+
+      ", P "+(o.powerW*1000).toFixed(2)+" mW, electrothermal)"+(o.qshift>0.001?" · quantum ΔE "+(o.qshift*1000).toFixed(0)+" meV":"")+
+      (o.qinv>0 ? " · Q<sub>inv</sub> "+o.qinv.toExponential(2)+" C/cm²" : "")+
+      (o.btbt>1e-12 ? " · <b>nonlocal BTBT ∫ = "+fmtI(o.btbt)+"</b>" : "")+
+      (o.maxEta>-2 ? " · degeneracy η<sub>max</sub> "+o.maxEta.toFixed(1) : "")+
+      (o.clamped ? " · <b>solver bias clamped</b> to V="+o.vMain.toFixed(2)+
+        (DEVICES[state.dev].ctrl?", Vc="+o.vCtrl.toFixed(2):"")+" (compact model handles the abuse regime)" : "");
+  }catch(err){
+    $("ddStatus").textContent = "2-D solver error: "+err.message;
+  }
+  ddBusy = false;
+}
+
+
+// ---------------- circuit mode ----------------
+let circKind = 0;
+const CIRC_NAMES = ["Half-wave rectifier","Full-wave bridge","CMOS inverter (VTC)",
+  "Common-emitter amplifier","Common-source amplifier","Ring oscillator (5 stages)","NAND gate (VTC, B=1)","SRAM cell (butterfly + SNM)","DRAM 1T1C + sense amplifier","Floating-gate flash (FN program/erase)"];
+function circLabels(){
+  $("circAmpV").textContent = parseFloat($("circAmp").value).toFixed(1)+" V";
+  $("circFreqV").textContent = $("circFreq").value+" Hz";
+  $("circRV").textContent = fmtR(Math.pow(10,parseFloat($("circR").value)));
+  const cf = Math.pow(10,parseFloat($("circC").value));
+  $("circCV").textContent = cf>=1e-3 ? (cf*1e3).toFixed(1)+" mF" : (cf*1e6).toFixed(0)+" µF";
+}
+async function runCircuit(){
+  const amp = parseFloat($("circAmp").value), freq = parseFloat($("circFreq").value);
+  const rload = Math.pow(10, parseFloat($("circR").value));
+  const cfilt = circKind<=1 ? Math.pow(10, parseFloat($("circC").value)) : 0;
+  $("circStatus").textContent = "solving circuit…";
+  await new Promise(r=>setTimeout(r,20));
+  try{
+    let flat;
+    if(wasm && wasm.semi_circuit){
+      const ptr = wasm.semi_circuit(circKind,state.dev,state.era,amp,freq,rload,cfilt,state.temp);
+      flat = new Float64Array(wasm.memory.buffer,ptr,wasm.semi_len()).slice();
+    }else{
+      const q = new URLSearchParams({kind:circKind,d:state.dev,e:state.era,amp,freq,rload,cfilt,t:state.temp});
+      flat = Float64Array.from((await (await fetch("/api/circuit?"+q)).json()).flat);
+    }
+    const n = flat[1]|0;
+    const o = {kind:flat[0]|0, vAvg:flat[2], ripple:flat[3], gain:flat[4],
+      pLoad:flat[5], pSupply:flat[6], eff:flat[7], vth:flat[8], rEff:flat[9],
+      t:flat.slice(16,16+n), vin:flat.slice(16+n,16+2*n),
+      vout:flat.slice(16+2*n,16+3*n), idev:flat.slice(16+3*n,16+4*n)};
+    drawCircuit(o);
+    const devName = DEVICES[state.dev].name;
+    let stats = "<b>"+CIRC_NAMES[circKind]+"</b> with "+devName+" era "+state.era+" · ";
+    if(circKind<=1) stats += "V<sub>avg</sub> "+o.vAvg.toFixed(2)+" V · ripple "+o.ripple.toFixed(3)+
+      " Vpp · P<sub>load</sub> "+(o.pLoad*1000).toFixed(1)+" mW · efficiency "+(o.eff*100).toFixed(0)+"%";
+    else if(circKind===2) stats += "switching threshold "+o.vth.toFixed(2)+" V · max VTC slope "+
+      o.gain.toFixed(0)+" V/V (idealised: no output conductance mismatch) · static current peaks at threshold";
+    else if(circKind===5) stats += "frequency <b>"+fmtFreq(o.gain)+"</b> · period "+fmtTime(o.ripple)+
+      " · stage delay <b>"+fmtTime(o.vth)+"</b> · P<sub>supply</sub> "+(o.pSupply*1000).toPrecision(3)+
+      " mW · C<sub>node</sub> "+(o.rEff*1e15).toPrecision(3)+" fF — switch eras to see delay scaling";
+    else if(circKind===9) stats += "program window ΔV<sub>th</sub> <b>"+o.ripple.toFixed(2)+" V</b>"+
+      " · FN field "+o.vth.toFixed(1)+" MV/cm (8 nm tunnel oxide, coupling 0.6, V<sub>cg</sub> "+o.vAvg.toFixed(0)+" V)"+
+      " · retention ≈ <b>"+(o.pLoad>=1?o.pLoad.toFixed(0)+" years":(o.pLoad*365).toFixed(0)+" days")+"</b>"+
+      " (FN-limited; real spec ~10 yr, defect/TAT)"+
+      "<br>Endurance: window @1k/10k/100k cycles <b>"+o.idev[0].toFixed(2)+"/"+o.idev[1].toFixed(2)+"/"+o.idev[2].toFixed(2)+" V</b>"+
+      " · retention @10k "+o.idev[3].toFixed(1)+" yr, @100k "+o.idev[4].toFixed(1)+" yr (SILC)";
+    else if(circKind===8) stats += "charge sharing ΔV <b>"+(o.ripple*1000).toFixed(0)+" mV</b>"+
+      " (Cs/(Cs+Cbl)="+o.vth.toFixed(3)+", Cs 25 fF, Cbl 250 fF, precharge Vdd/2)"+
+      " · latch "+(o.eff>0?"<b>resolves to rails</b>":"<b>fails to resolve</b>")+
+      " · refresh ≈ "+(o.pLoad>=1?o.pLoad.toFixed(1)+" s":(o.pLoad*1000).toFixed(2)+" ms")+
+      " (access leakage "+fmtI(o.pSupply)+")"+
+      "<br>Sense-amp offset MC (n=2000, σ="+(o.idev[1]*1000).toFixed(0)+" mV Pelgrom): read fail <b>"+
+      (o.idev[0]*100).toFixed(2)+"%</b> (analytic Φ(−ΔV/σ)="+(o.idev[2]*100).toFixed(2)+"%)";
+    else if(circKind===7) stats += "SNM <b>"+o.vth.toFixed(3)+" V</b> ("+(o.gain*100).toFixed(0)+"% of Vdd, idealised sharp VTC)"+
+      " · write: Q pulled to "+o.pLoad.toFixed(2)+" V vs trip "+o.vAvg.toFixed(2)+" V → "+
+      (o.eff>0?"<b>write succeeds</b>":"<b>write fails</b>")+" · PMOS keeper 0.5×"+
+      "<br>Read disturb (β=PD/AX): V<sub>read</sub> "+
+      [0,1,2,3,4].map(k=>"β"+o.idev[k]+"→"+o.idev[5+k].toFixed(2)+"V").join(" · ")+
+      " · read SNM ≈ <b>"+o.ripple.toFixed(3)+" V</b> at β=1.5 (hold SNM − V<sub>read</sub>)";
+    else if(circKind===6) stats += "switching threshold "+o.vth.toFixed(2)+" V · max VTC slope "+
+      o.gain.toFixed(0)+" V/V · series NMOS pull-down is weaker than inverter (threshold shifts low)";
+    else stats += "bias V<sub>out</sub> "+o.vAvg.toFixed(2)+" V · gain "+o.gain.toFixed(1)+
+      " V/V for 100 mVpp in · R<sub>collector/drain</sub> auto-sized "+fmtR(o.rEff);
+    $("circStats").innerHTML = stats;
+    $("circStatus").textContent = "";
+  }catch(err){ $("circStatus").textContent = "circuit error: "+err.message; }
+}
+function fmtFreq(f){
+  if(f>=1e9) return (f/1e9).toPrecision(3)+" GHz";
+  if(f>=1e6) return (f/1e6).toPrecision(3)+" MHz";
+  if(f>=1e3) return (f/1e3).toPrecision(3)+" kHz";
+  return f.toPrecision(3)+" Hz";
+}
+function fmtR(r){
+  if(r>=1e6) return (r/1e6).toFixed(2)+" MΩ";
+  if(r>=1e3) return (r/1e3).toFixed(2)+" kΩ";
+  return r.toFixed(0)+" Ω";
+}
+function drawCircuit(o){
+  const c=$("circCanvas"),ctx=c.getContext("2d"),W=c.width,H=c.height;
+  ctx.clearRect(0,0,W,H);
+  const padL=70,padR=24,padT=24,padB=36,pw=W-padL-padR,ph=H-padT-padB;
+  const xArr = (circKind===2||circKind===6||circKind===7) ? o.vin : o.t;
+  let xLo=Math.min(...xArr), xHi=Math.max(...xArr);
+  let yLo=0,yHi=0;
+  for(const v of o.vin){yLo=Math.min(yLo,v);yHi=Math.max(yHi,v);}
+  for(const v of o.vout){yLo=Math.min(yLo,v);yHi=Math.max(yHi,v);}
+  if(circKind>=3){ yLo=Math.min(yLo,o.vAvg-1); yHi=Math.max(yHi,o.vAvg+1); }
+  const px=x=>padL+pw*(x-xLo)/Math.max(1e-12,xHi-xLo);
+  const py=y=>padT+ph*(1-(y-yLo)/Math.max(1e-12,yHi-yLo));
+  ctx.strokeStyle="#3a4a7a";ctx.strokeRect(padL,padT,pw,ph);
+  ctx.strokeStyle="rgba(232,237,249,0.3)";
+  ctx.beginPath();ctx.moveTo(padL,py(0));ctx.lineTo(padL+pw,py(0));ctx.stroke();
+  ctx.fillStyle="#c9d6f2";ctx.font="12px system-ui";
+  ctx.fillText(yHi.toFixed(1)+" V",8,py(yHi)+4);
+  ctx.fillText(yLo.toFixed(1)+" V",8,py(yLo)+4);
+  ctx.fillText((circKind===2||circKind===6||circKind===7)?"Vin (V)":"time →",padL+pw-60,H-12);
+  const series=(arr,color,label,ly)=>{
+    ctx.strokeStyle=color;ctx.lineWidth=2.4;ctx.beginPath();
+    for(let k=0;k<arr.length;k++){
+      const X=px(xArr[k]),Y=py(arr[k]);
+      if(k===0)ctx.moveTo(X,Y);else ctx.lineTo(X,Y);
+    }
+    ctx.stroke();ctx.lineWidth=1;ctx.fillStyle=color;ctx.fillText(label,padL+10,ly);
+  };
+  if(circKind===7){
+    ctx.strokeStyle="#ff7ab6";ctx.lineWidth=2.4;ctx.beginPath();
+    for(let k=0;k<o.vin.length;k++){
+      const X=px(o.vout[k]),Y=py(o.vin[k]);
+      if(k===0)ctx.moveTo(X,Y);else ctx.lineTo(X,Y);
+    }
+    ctx.stroke();ctx.lineWidth=1;ctx.fillStyle="#ff7ab6";
+    ctx.fillText("mirrored VTC (butterfly)",padL+10,padT+16);
+  } else if(circKind!==2&&circKind!==6) series(o.vin,"#8fa3c8",circKind===5?"node 0":circKind===8?"BL":circKind===9?"ΔVth program":"Vin",padT+16);
+  series(o.vout,"#57c7ff",(circKind===2||circKind===6)?"Vout (VTC)":circKind===5?"node 1":circKind===7?"inverter VTC":circKind===8?"BLB":circKind===9?"ΔVth erase":"Vout",padT+34);
+}
+// ---------------- transient DD ----------------
+let ddTran = null;
+function fmtTime(s){
+  if(s<1e-9) return (s*1e12).toFixed(1)+" ps";
+  if(s<1e-6) return (s*1e9).toFixed(2)+" ns";
+  if(s<1e-3) return (s*1e6).toFixed(2)+" µs";
+  return (s*1e3).toFixed(2)+" ms";
+}
+function offBias(){
+  const d=state.dev;
+  if(d<=4) return [d===2?-4:-(last?Math.min(20,last.vbr*0.4):5),0];
+  if(d===5) return [state.v,0];
+  if(d===6||d===8) return [state.v,0];
+  if(d===7) return [state.v,-3];
+  if(d===9) return [state.v,0];
+  return [0,0];
+}
+async function runTransient(turnOn){
+  const p=params();
+  const [ov,ovc]=offBias();
+  const [v0,vc0,v1,vc1]=turnOn?[ov,ovc,state.v,state.vc]:[state.v,state.vc,ov,ovc];
+  $("ddTranStatus").textContent="solving transient on grid…";
+  await new Promise(r=>setTimeout(r,30));
+  const t0=performance.now();
+  try{
+    let flat;
+    if(wasm && wasm.semi_dd_transient){
+      const rmain=Math.pow(10,parseFloat($("ddRmain").value)), rctrl=Math.pow(10,parseFloat($("ddRctrl").value));
+      const ptr=wasm.semi_dd_transient(p.dev,p.era,v0,vc0,v1,vc1,p.temp,p.doping,p.geom,p.light,rmain,rctrl);
+      flat=new Float64Array(wasm.memory.buffer,ptr,wasm.semi_len()).slice();
+    }else{
+      const rmain=Math.pow(10,parseFloat($("ddRmain").value)), rctrl=Math.pow(10,parseFloat($("ddRctrl").value));
+      const q=new URLSearchParams({d:p.dev,e:p.era,v0,vc0,v1,vc1,t:p.temp,dop:p.doping,geom:p.geom,light:p.light,rmain,rctrl});
+      const r=await fetch("/api/dd-transient?"+q.toString());
+      flat=Float64Array.from((await r.json()).flat);
+    }
+    const nx=flat[0]|0, ny=flat[1]|0, n=nx*ny, ns=flat[5]|0, nSnap=flat[6]|0;
+    let i=32; const take=m=>{const a=flat.slice(i,i+m);i+=m;return a;};
+    const o={nx,ny,wUm:flat[2],hUm:flat[3],tEnd:flat[4],iInit:flat[7],iFinal:flat[8],
+      peakRev:flat[9],qrr:flat[10],tHalf:flat[11],
+      t:take(ns),iMain:take(ns),iCtrl:take(ns),qStored:take(ns),vMain:take(ns),vCtrl:take(ns),snaps:[]};
+    for(let k=0;k<nSnap;k++){
+      const st=flat[i++];
+      o.snaps.push({t:st,psi:take(n),logn:take(n),logp:take(n),efield:take(n),logj:take(n),
+        jx:new Float64Array(n),jy:new Float64Array(n)});
+    }
+    ddTran=o;
+    const ms=Math.round(performance.now()-t0);
+    $("ddTranStatus").textContent="";
+    $("ddTranStats").innerHTML=
+      "<b>"+(turnOn?"Turn ON":"Turn OFF")+"</b> ("+v0.toFixed(2)+" V, Vc "+vc0.toFixed(2)+") → ("+
+      v1.toFixed(2)+" V, Vc "+vc1.toFixed(2)+") · window "+fmtTime(o.tEnd)+
+      " · I "+fmtI(o.iInit)+" → "+fmtI(o.iFinal)+
+      (o.peakRev<0?" · <b>peak reverse "+fmtI(o.peakRev)+"</b> · Q<sub>rr</sub> "+(o.qrr*1e12).toFixed(1)+" pC":"")+
+      " · t<sub>½</sub> "+fmtTime(o.tHalf)+" · V<sub>term</sub> "+o.vMain[0].toFixed(2)+"→"+o.vMain[o.vMain.length-1].toFixed(2)+" V · solved in "+ms+" ms"+
+      " · scrub snapshots to replay carrier maps above";
+    $("ddSnap").max=o.snaps.length-1; $("ddSnap").value=o.snaps.length-1;
+    drawTranChart(); showSnapshot(o.snaps.length-1);
+  }catch(err){
+    $("ddTranStatus").textContent="transient error: "+err.message;
+  }
+}
+function showSnapshot(k){
+  if(!ddTran||!ddTran.snaps[k]) return;
+  const s=ddTran.snaps[k];
+  ddData={nx:ddTran.nx,ny:ddTran.ny,wUm:ddTran.wUm,hUm:ddTran.hUm,
+    psi:s.psi,logn:s.logn,logp:s.logp,efield:s.efield,logj:s.logj,jx:s.jx,jy:s.jy};
+  $("ddSnapLabel").textContent="t = "+fmtTime(s.t);
+  drawDD();
+}
+function drawTranChart(){
+  const c=$("ddTranCanvas"),ctx=c.getContext("2d"),W=c.width,H=c.height,o=ddTran;
+  ctx.clearRect(0,0,W,H);
+  if(!o) return;
+  const padL=90,padR=30,padT=26,padB=42,pw=W-padL-padR,ph=H-padT-padB;
+  const tMin=Math.max(o.t[1]||1e-12,1e-13), tMax=o.tEnd;
+  const px=t=>padL+pw*(Math.log10(Math.max(t,tMin))-Math.log10(tMin))/(Math.log10(tMax)-Math.log10(tMin));
+  let lo=0,hi=0;
+  for(const v of o.iMain){lo=Math.min(lo,v);hi=Math.max(hi,v);}
+  for(const v of o.iCtrl){lo=Math.min(lo,v);hi=Math.max(hi,v);}
+  if(hi-lo<1e-15){hi=1e-12;lo=-1e-12;}
+  const py=v=>padT+ph*(1-(v-lo)/(hi-lo));
+  ctx.strokeStyle="#3a4a7a";ctx.strokeRect(padL,padT,pw,ph);
+  ctx.strokeStyle="rgba(232,237,249,0.35)";
+  ctx.beginPath();ctx.moveTo(padL,py(0));ctx.lineTo(padL+pw,py(0));ctx.stroke();
+  ctx.fillStyle="#c9d6f2";ctx.font="12px system-ui";
+  ctx.fillText(fmtI(hi),8,py(hi)+4); ctx.fillText(fmtI(lo),8,py(lo)+4); ctx.fillText("0",70,py(0)+4);
+  for(let e=Math.ceil(Math.log10(tMin));e<=Math.floor(Math.log10(tMax));e++){
+    const t=Math.pow(10,e);
+    ctx.fillText(fmtTime(t),px(t)-18,H-18);
+    ctx.strokeStyle="rgba(58,74,122,0.4)";
+    ctx.beginPath();ctx.moveTo(px(t),padT);ctx.lineTo(px(t),padT+ph);ctx.stroke();
+  }
+  const series=(arr,color,label,ly)=>{
+    ctx.strokeStyle=color;ctx.lineWidth=2.4;ctx.beginPath();
+    for(let k=0;k<o.t.length;k++){
+      const X=px(o.t[k]),Y=py(arr[k]);
+      if(k===0)ctx.moveTo(X,Y);else ctx.lineTo(X,Y);
+    }
+    ctx.stroke();ctx.lineWidth=1;
+    ctx.fillStyle=color;ctx.fillText(label,padL+10,ly);
+  };
+  series(o.iMain,"#57c7ff","I main (conduction + displacement)",padT+16);
+  series(o.iCtrl,"#ffb257","I control (gate/base)",padT+34);
+}
+function cmap(t){
+  // Inferno-like sequential scale.
+  const stops = [[13,8,35],[60,20,110],[120,28,110],[185,50,80],
+    [225,100,40],[250,170,30],[252,230,140]];
+  t = Math.max(0,Math.min(1,t));
+  const x = t*(stops.length-1), i = Math.min(stops.length-2, x|0), f = x-i;
+  const c = stops[i].map((a,k)=>Math.round(a+(stops[i+1][k]-a)*f));
+  return "rgb("+c[0]+","+c[1]+","+c[2]+")";
+}
+function drawDD(){
+  const cv = $("ddCanvas"); if(!cv || !ddData) return;
+  const ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  const o = ddData;
+  let field, label, lo, hi, logScale=false;
+  if(ddField==="psi"){ field=o.psi; label="ψ (V)"; }
+  else if(ddField==="logn"){ field=o.logn; label="log₁₀ n (cm⁻³)"; }
+  else if(ddField==="logp"){ field=o.logp; label="log₁₀ p (cm⁻³)"; }
+  else if(ddField==="efield"){ field=o.efield; label="|E| (kV/cm, log)"; logScale=true; }
+  else if(ddField==="temp"){ field=o.temp; label="T (°C)"; }
+  else { field=o.logj; label="log₁₀ |J| (A/cm²)"; }
+  const vals = Array.from(field, v=>logScale?Math.log10(Math.max(v,1e-3)):v)
+    .sort((a,b)=>a-b);
+  lo = vals[Math.floor(vals.length*0.01)]; hi = vals[Math.floor(vals.length*0.99)];
+  if(hi-lo < 1e-9){ hi = lo+1; }
+  const padL=54, padR=86, padT=26, padB=34;
+  const plotW = W-padL-padR, plotH = H-padT-padB;
+  const cw = plotW/o.nx, ch = plotH/o.ny;
+  ctx.fillStyle = "#0b1020"; ctx.fillRect(0,0,W,H);
+  for(let y=0;y<o.ny;y++) for(let x=0;x<o.nx;x++){
+    const v0 = field[y*o.nx+x];
+    const v = logScale?Math.log10(Math.max(v0,1e-3)):v0;
+    ctx.fillStyle = cmap((v-lo)/(hi-lo));
+    ctx.fillRect(padL+x*cw, padT+y*ch, cw+1, ch+1);
+  }
+  // Current-flow arrows.
+  if(ddField==="logj"){
+    ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 1.4;
+    for(let y=1;y<o.ny;y+=3) for(let x=1;x<o.nx;x+=4){
+      const i = y*o.nx+x;
+      const mag = Math.max(0, Math.min(1,(o.logj[i]+6)/8));
+      if(mag<0.08) continue;
+      const cx = padL+(x+0.5)*cw, cy = padT+(y+0.5)*ch;
+      const L = 6+14*mag, dx = o.jx[i]*L, dy = o.jy[i]*L;
+      ctx.beginPath(); ctx.moveTo(cx-dx/2,cy-dy/2); ctx.lineTo(cx+dx/2,cy+dy/2);
+      ctx.lineTo(cx+dx/2-4*o.jx[i]+3*o.jy[i], cy+dy/2-4*o.jy[i]-3*o.jx[i]);
+      ctx.moveTo(cx+dx/2,cy+dy/2);
+      ctx.lineTo(cx+dx/2-4*o.jx[i]-3*o.jy[i], cy+dy/2-4*o.jy[i]+3*o.jx[i]);
+      ctx.stroke();
+    }
+  }
+  // Axes + colour bar.
+  ctx.fillStyle = "#c7d2fe"; ctx.font = "13px system-ui";
+  ctx.fillText(DEVICES[state.dev].name+" — "+label, padL, 17);
+  ctx.fillText("0", padL-4, H-12);
+  ctx.fillText(o.wUm.toFixed(2)+" µm", padL+plotW-52, H-12);
+  ctx.fillText("0", 30, padT+12);
+  ctx.fillText(o.hUm.toFixed(2), 8, padT+plotH);
+  const bx = padL+plotW+14, bw = 16;
+  for(let k=0;k<plotH;k++){
+    ctx.fillStyle = cmap(1-k/plotH);
+    ctx.fillRect(bx, padT+k, bw, 1.5);
+  }
+  ctx.fillStyle = "#c7d2fe";
+  const fmt = v => logScale ? Math.pow(10,v).toPrecision(2) : v.toPrecision(3);
+  ctx.fillText(fmt(hi), bx+bw+5, padT+11);
+  ctx.fillText(fmt(lo), bx+bw+5, padT+plotH);
+}
+
+async function init(){
+  const grid=$("devGrid");
+  DEVICES.forEach((dev,i)=>{
+    const b=document.createElement("button"); b.textContent=dev.name;
+    if(i===state.dev)b.classList.add("on");
+    b.addEventListener("click",()=>selectDevice(i));
+    grid.appendChild(b);
+  });
+  $("era").addEventListener("input",e=>{
+    state.era=parseInt(e.target.value);
+    if($("typical").checked){
+      const [v,vc,light]=typicalBias(state.dev,state.era);
+      state.v=v; state.vc=vc; state.light=light;
+    }
+    syncSliders(); presets(); scheduleSim();
+  });
+  document.querySelectorAll("#profileTabs button").forEach(b=>{
+    b.addEventListener("click",()=>{
+      state.profile=b.dataset.p;
+      document.querySelectorAll("#profileTabs button").forEach(x=>x.classList.toggle("on",x===b));
+      drawProfile();
+    });
+  });
+  $("ivLog").addEventListener("click",()=>{state.ivLog=true;$("ivLog").classList.add("on");$("ivLin").classList.remove("on");drawIV();});
+  $("ivLin").addEventListener("click",()=>{state.ivLog=false;$("ivLin").classList.add("on");$("ivLog").classList.remove("on");drawIV();});
+  $("ivReal").addEventListener("change",drawIV);
+  document.querySelectorAll("[data-preset]").forEach(b=>
+    b.addEventListener("click",()=>applyRealPreset(+b.dataset.preset)));
+  $("cmpTypical").addEventListener("click",()=>{state.cmpTypical=true;$("cmpTypical").classList.add("on");$("cmpSame").classList.remove("on");scheduleSim();});
+  $("cmpSame").addEventListener("click",()=>{state.cmpTypical=false;$("cmpSame").classList.add("on");$("cmpTypical").classList.remove("on");scheduleSim();});
+  document.querySelectorAll("#ddTabs button[data-f]").forEach(b=>{
+    b.addEventListener("click",()=>{
+      ddField=b.dataset.f;
+      document.querySelectorAll("#ddTabs button[data-f]").forEach(x=>x.classList.toggle("on",x===b));
+      drawDD();
+    });
+  });
+  $("ddSolve").addEventListener("click",()=>runDD(true));
+  $("ddTranOff").addEventListener("click",()=>runTransient(false));
+  document.querySelectorAll("#circTabs button[data-k]").forEach(b=>{
+    b.addEventListener("click",()=>{
+      circKind=parseInt(b.dataset.k);
+      document.querySelectorAll("#circTabs button[data-k]").forEach(x=>x.classList.toggle("on",x===b));
+      if(circKind===9){ $("circAmp").value = 18; }
+      else if(circKind===2||circKind===5||circKind===6||circKind===7||circKind===8){ $("circAmp").value = state.era>=5?1:5; }
+      if(circKind>=3){ $("circFreq").value = 1000; }
+      circLabels(); runCircuit();
+    });
+  });
+  $("spiceRun").addEventListener("click",runSpiceMc);
+  $("spiceCopy").addEventListener("click",()=>{navigator.clipboard&&navigator.clipboard.writeText($("spiceText").value);});
+  $("spiceDl").addEventListener("click",()=>{
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([$("spiceText").value],{type:"text/plain"}));
+    a.download="semi_model.lib"; a.click();
+  });
+  $("circRun").addEventListener("click",runCircuit);
+  ["circAmp","circFreq","circR","circC"].forEach(id=>$(id).addEventListener("input",circLabels));
+  $("ddTranOn").addEventListener("click",()=>runTransient(true));
+  $("ddSnap").addEventListener("input",e=>showSnapshot(parseInt(e.target.value)));
+  ["ddRmain","ddRctrl"].forEach(id=>$(id).addEventListener("input",()=>{
+    $("ddRmainV").textContent=fmtR(Math.pow(10,parseFloat($("ddRmain").value)));
+    $("ddRctrlV").textContent=fmtR(Math.pow(10,parseFloat($("ddRctrl").value)));
+  }));
+  await initWasm();
+  syncSliders(); presets();
+  await runSim();
+  requestAnimationFrame(drawDevice);
+}
+init();
+
+// Hover / hold help: title tooltips on controls (grouped UI, v0.16).
+(function(){
+  const HELP={
+    "0":"Half-wave rectifier: diode + load, optional filter capacitor",
+    "1":"Full-wave bridge: two diode drops, filter capacitor",
+    "2":"CMOS inverter DC transfer curve; slope = small-signal gain",
+    "3":"Common-emitter BJT amplifier, auto-sized bias",
+    "4":"Common-source MOSFET amplifier, auto-sized bias",
+    "5":"5-stage ring oscillator: frequency from stage delay x10",
+    "6":"NAND gate transfer curve, series NMOS pull-down",
+    "7":"SRAM butterfly curves, SNM, write + read-disturb margins",
+    "8":"DRAM 1T1C charge sharing + sense-amplifier latch",
+    "9":"Floating-gate flash: Fowler-Nordheim program/erase, retention",
+  };
+  document.querySelectorAll("[data-k]").forEach(b=>{ if(HELP[b.dataset.k]) b.title=HELP[b.dataset.k]; });
+  const PRESET=["1N4148: geometry x4, model lands on datasheet points",
+    "2N2222A: geometry x13","IRF540: geometry x40000, power trench die"];
+  document.querySelectorAll("[data-preset]").forEach(b=>{ b.title=PRESET[+b.dataset.preset]||""; });
+  const TIPS={era:"Same device family across seven eras; physics changes, not just labels",
+    typical:"Reset bias to a safe era-typical point on switch",
+    slowMo:"Slow carrier animation to read accumulation zones",
+    ivReal:"Overlay 1N4148 / 2N2222A / IRF540 datasheet points on the I-V curve",
+    ddAuto:"Re-solve 2-D drift-diffusion automatically on bias change",
+    ddSolve:"Solve Poisson + carrier continuity on the 48x24 grid now",
+    ddTranOff:"Transient DD: turn device off, watch stored charge leave",
+    ddTranOn:"Transient DD: turn device on, watch charge build up"};
+  for(const id in TIPS){ const el=document.getElementById(id); if(el) el.title=TIPS[id]; }
+  document.querySelectorAll("#devGrid button").forEach(b=>{
+    b.title="Select device: "+b.textContent.trim(); });
+  document.querySelectorAll("#presets button").forEach(b=>{
+    if(!b.title) b.title="Scenario preset: "+b.textContent.trim(); });
+})();
+</script>
+</body>
+</html>
