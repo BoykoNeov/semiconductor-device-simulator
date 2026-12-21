@@ -86,6 +86,16 @@
 </header>
 <main>
   <section>
+    <div class="presets"><button id="tourBtn" title="Guided tour of the six sections">▶ Guided tour</button></div>
+    <div id="tourBox" style="display:none;position:sticky;top:8px;z-index:50;background:#16213a;border:1px solid #57c7ff;border-radius:10px;padding:12px 14px;margin:10px 0">
+      <div id="tourText" style="font-size:14px;line-height:1.45"></div>
+      <div class="presets" style="margin-top:8px">
+        <button id="tourBack">← Back</button>
+        <button id="tourNext">Next →</button>
+        <button id="tourClose">Close tour</button>
+        <span class="note" id="tourStep"></span>
+      </div>
+    </div>
     <div class="groupLabel">1 · Device, era &amp; bias</div>
     <div class="panel">
       <h2>Device</h2>
@@ -1494,6 +1504,24 @@ function applyScenario(obj){
   $("era").value=state.era;
   syncSliders(); presets(); scheduleSim();
 }
+const TOUR=[
+ ["1 · Device, era & bias","Pick one of 10 devices and drag the era slider 1906→2022+. Same device family, different material, doping and limits. Bias sliders drive the compact model instantly; scenarios include abuse tests."],
+ ["2 · Inside the device","Animated cross-section: blue electrons, orange holes, density from log concentration, depletion emptied with fixed ions. Below: band/carrier/field profiles and the I-V curve with real-part datasheet overlays (1N4148, 2N2222, IRF540 presets)."],
+ ["3 · Physics solver","A real 2-D Poisson + drift-diffusion solver in Rust/WASM: Fermi-Dirac statistics, nonlocal BTBT, bandgap narrowing, trap-assisted tunnelling, quantum confinement, electrothermal heating. Transient mode adds external resistors (mixed-mode)."],
+ ["4 · Explanation & switching","Plain-language readout of what the charges are doing at this bias, plus switching delay, storage/tail charge and energy."],
+ ["5 · Models & circuits","Extract a SPICE .model, run seeded Monte Carlo, then put the device in circuits: rectifiers, CMOS/NAND, ring oscillator, SRAM butterfly + read disturb, DRAM sense amp + offset MC, flash program/erase + endurance."],
+ ["6 · Failure & history","Stress ratios vs limits (breakdown, Tj, oxide field, electromigration, ESD...), verdict and MTTF, then the same device across all seven eras side by side. Copy share link in Scenarios sends your exact state."],
+];
+let tourIdx=-1;
+function tourShow(i){
+  tourIdx=Math.max(0,Math.min(TOUR.length-1,i));
+  const labels=document.querySelectorAll(".groupLabel");
+  labels.forEach((el,j)=>{ el.style.outline=j===tourIdx?"2px solid #57c7ff":""; el.style.borderRadius="6px"; });
+  if(labels[tourIdx]) labels[tourIdx].scrollIntoView({behavior:"smooth",block:"start"});
+  $("tourText").innerHTML="<b>"+TOUR[tourIdx][0]+"</b><br>"+TOUR[tourIdx][1];
+  $("tourStep").textContent="Step "+(tourIdx+1)+" / "+TOUR.length;
+  $("tourNext").textContent=tourIdx===TOUR.length-1?"Finish":"Next →";
+}
 async function init(){
   const grid=$("devGrid");
   DEVICES.forEach((dev,i)=>{
@@ -1586,6 +1614,15 @@ async function init(){
     }
     if("dev" in obj || "era" in obj) applyScenario(obj);
   }
+  $("tourBtn").addEventListener("click",()=>{ $("tourBox").style.display="block"; tourShow(0); });
+  $("tourNext").addEventListener("click",()=>{
+    if(tourIdx>=TOUR.length-1){ $("tourBox").style.display="none";
+      document.querySelectorAll(".groupLabel").forEach(el=>el.style.outline=""); }
+    else tourShow(tourIdx+1);
+  });
+  $("tourBack").addEventListener("click",()=>tourShow(tourIdx-1));
+  $("tourClose").addEventListener("click",()=>{ $("tourBox").style.display="none";
+    document.querySelectorAll(".groupLabel").forEach(el=>el.style.outline=""); });
   await initWasm();
   syncSliders(); presets();
   await runSim();

@@ -110,7 +110,8 @@ Endurance (v0.19): logarithmic window closure + SILC retention
 degradation vs P/E cycles. DD BGN+TAT (v0.20): Slotboom bandgap
 narrowing via ni_eff and Kane B; Hurkx-flavoured trap-assisted
 tunnelling generation in reverse bias. Scenario save/load +
-share link (v0.21): state in URL hash / JSON file. Desktop GUI serves the same panel via
+share link (v0.21): state in URL hash / JSON file. Guided tour
+(v0.22): six-section walkthrough with scroll + highlight. Desktop GUI serves the same panel via
 /api/spice (v0.10.1; before that the panel silently did nothing in
 semi-gui.exe because it only called the embedded-WASM exports). Four-layer profiles
 (v0.6.1): SCR drawn/profiled as P-N-P-N and IGBT as P+ collector /
