@@ -93,7 +93,11 @@ pub fn solve_circuit(p: &CircuitParams) -> CircuitOutput {
         16 => dvfs_cell(p),
         17 => sq_cell(p),
         18 => set_cell(p),
-        _ => josephson_cell(p),
+        19 => josephson_cell(p),
+        20 => rram_cell(p),
+        21 => hall_cell(p),
+        22 => thermo_cell(p),
+        _ => mems_cell(p),
     }
 }
 
@@ -1100,6 +1104,108 @@ fn josephson_cell(p: &CircuitParams) -> CircuitOutput {
     CircuitOutput { kind: 19, t, vin, vout, i_dev: idev, v_avg: f_ghz,
         v_ripple: v_step_uv, gain: ic_ua, p_load_w: (ic_ua * 10.0).sqrt(),
         p_supply_w: ej_ev * 1000.0, efficiency: 1.0, vth_inv: ej_ev * 1000.0, r_eff: 2.068 }
+}
+
+
+/// RRAM memristor: filament state x, dx/dt = k*sinh(V/V0) window.
+/// Sine drive amp V. Pinched hysteresis. Stats: v_ripple=Ron/Roff,
+/// gain=Vset, vth_inv=Ipeak mA, p_load_w=E/cycle pJ.
+fn rram_cell(p: &CircuitParams) -> CircuitOutput {
+    let vamp = p.amp.clamp(0.5, 5.0);
+    let (ron, roff) = (1000.0, 100_000.0);
+    let steps = 720usize;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    let mut x = 0.1f64;
+    let mut e_cycle = 0.0;
+    let dt = 1.0 / steps as f64;
+    for k in 0..=steps {
+        let phase = 2.0 * std::f64::consts::PI * k as f64 / steps as f64;
+        let v = vamp * phase.sin();
+        let window = 4.0 * x * (1.0 - x);
+        x = (x + 2.0 * (v / 0.5).sinh().clamp(-20.0, 20.0) * window * dt).clamp(0.01, 0.99);
+        let r = ron * x + roff * (1.0 - x);
+        let i = v / r;
+        e_cycle += v * i * dt;
+        t.push(v);
+        vin.push(i * 1000.0);
+        vout.push(x * vamp);
+        idev.push(i);
+    }
+    CircuitOutput { kind: 20, t, vin, vout, i_dev: idev, v_avg: vamp,
+        v_ripple: roff / ron, gain: 1.0, p_load_w: e_cycle.abs() * 1e3,
+        p_supply_w: ron, efficiency: 1.0, vth_inv: vamp / ron * 1000.0, r_eff: roff }
+}
+
+/// Hall: VH = I B/(n q t). amp=B tesla, era doping.
+/// Stats: v_ripple=VH mV, gain=mobility, vth_inv=RH, p_load=GMR%.
+fn hall_cell(p: &CircuitParams) -> CircuitOutput {
+    let b_max = p.amp.clamp(0.01, 2.0);
+    let n_cm3 = [1e15, 3e15, 1e16, 3e16, 1e17, 3e17, 1e18][p.era.min(6)];
+    let i_ma = 1.0;
+    let thick_um = 1.0;
+    let vh = |b: f64| i_ma * 1e-3 * b / (n_cm3 * 1e6 * 1.602e-19 * thick_um * 1e-6);
+    let steps = 360usize;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    for k in 0..=steps {
+        let b = -b_max + 2.0 * b_max * k as f64 / steps as f64;
+        t.push(b);
+        vin.push(vh(b) * 1000.0);
+        vout.push(b * 10.0);
+        idev.push(vh(b));
+    }
+    CircuitOutput { kind: 21, t, vin, vout, i_dev: idev, v_avg: b_max,
+        v_ripple: vh(1.0) * 1000.0, gain: 1400.0 / (1.0 + n_cm3 / 1e17),
+        p_load_w: 10.0, p_supply_w: n_cm3, efficiency: 1.0,
+        vth_inv: 1.0 / (n_cm3 * 1e6 * 1.602e-19), r_eff: thick_um }
+}
+
+/// Thermoelectric: S vs doping (Pisarenko), ZT=S^2 sigma T/kappa.
+/// amp = log10 doping offset. Stats: v_ripple=ZTmax, gain=S uV/K,
+/// vth_inv=dTmax Peltier, p_load=eta %.
+fn thermo_cell(p: &CircuitParams) -> CircuitOutput {
+    let tk = p.temp_c + 273.15;
+    let zt = |logn: f64| {
+        let s_uv = (250.0 * (-(logn - 19.0) * 0.9).exp()).min(300.0);
+        let sigma = 2e5 * 10f64.powf((logn - 20.0) * 0.7);
+        let kappa = 1.5;
+        (s_uv * 1e-6).powi(2) * sigma * tk / kappa
+    };
+    let steps = 360usize;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    let (mut zt_max, mut logn_opt) = (0.0f64, 19.0);
+    for k in 0..=steps {
+        let logn = 17.0 + 4.0 * k as f64 / steps as f64;
+        let z = zt(logn);
+        if z > zt_max { zt_max = z; logn_opt = logn; }
+        t.push(logn);
+        vin.push(z);
+        vout.push(1.0);
+        idev.push(z);
+    }
+    let s_opt = (250.0 * (-(logn_opt - 19.0) * 0.9).exp()).min(300.0);
+    CircuitOutput { kind: 22, t, vin, vout, i_dev: idev, v_avg: logn_opt,
+        v_ripple: zt_max, gain: s_opt, p_load_w: zt_max * 8.0,
+        p_supply_w: tk, efficiency: 1.0, vth_inv: 0.5 * zt_max * tk, r_eff: 1.5 }
+}
+
+/// MEMS resonator: Lorentzian |Z| vs f, Q by era, amp=f0 MHz.
+/// Stats: v_ripple=Q, gain=bandwidth kHz, vth_inv=Rm ohm.
+fn mems_cell(p: &CircuitParams) -> CircuitOutput {
+    let f0_mhz = p.amp.clamp(0.1, 100.0);
+    let q = [100.0, 500.0, 2000.0, 10000.0, 50000.0, 100000.0, 200000.0][p.era.min(6)];
+    let steps = 720usize;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    for k in 0..=steps {
+        let df = -5.0 + 10.0 * k as f64 / steps as f64; // in bandwidths
+        let resp = 1.0 / (1.0 + (2.0 * df).powi(2)).sqrt();
+        t.push(f0_mhz + df * f0_mhz / q);
+        vin.push(resp);
+        vout.push(0.707);
+        idev.push(resp);
+    }
+    CircuitOutput { kind: 23, t, vin, vout, i_dev: idev, v_avg: f0_mhz,
+        v_ripple: q, gain: f0_mhz * 1000.0 / q, p_load_w: 50.0,
+        p_supply_w: f0_mhz, efficiency: 1.0, vth_inv: 100.0, r_eff: q }
 }
 
 pub fn flatten_circuit(o: &CircuitOutput) -> Vec<f64> {

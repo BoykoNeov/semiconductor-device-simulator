@@ -240,3 +240,17 @@ fn dvfs_sq_set_josephson() {
     let jj = solve_circuit(&jjp);
     assert!((jj.v_ripple - 20.68).abs() < 0.1, "Shapiro uV {}", jj.v_ripple);
 }
+
+#[test]
+fn rram_hall_thermo_mems() {
+    let rram = solve_circuit(&cp(20, 6, 6, 2.0, 0.0));
+    assert!((rram.v_ripple - 100.0).abs() < 1.0);
+    assert!(rram.vin.iter().any(|i| i.abs() > 0.1), "conducts");
+    let hall = solve_circuit(&cp(21, 6, 3, 1.0, 0.0));
+    assert!(hall.v_ripple > 10.0 && hall.v_ripple < 500.0, "VH mV {}", hall.v_ripple);
+    let te = solve_circuit(&cp(22, 6, 6, 1.0, 0.0));
+    assert!(te.v_ripple > 0.2 && te.v_ripple < 3.0, "ZT {}", te.v_ripple);
+    let mems = solve_circuit(&cp(23, 6, 5, 10.0, 0.0));
+    assert!((mems.v_ripple - 100000.0).abs() < 1.0);
+    assert!((mems.gain - 0.1).abs() < 0.01, "BW kHz {}", mems.gain);
+}

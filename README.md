@@ -118,7 +118,9 @@ double-pulse Eon/Eoff by era (Si IGBT tail -> SiC -> GaN),
 SOA peak/margin. Ageing/noise/ESD/thermal (v0.25): NBTI/HCI
 dVth(t), thermal+shot+1/f noise, HBM clamp pulse, Foster Zth(t).
 DVFS/SQ/SET/Josephson (v0.26): energy-delay optimum, Shockley-
-Queisser limit, Coulomb staircase, Shapiro steps. Desktop GUI serves the same panel via
+Queisser limit, Coulomb staircase, Shapiro steps.
+RRAM/Hall/thermoelectric/MEMS (v0.27): pinched hysteresis,
+Hall voltage, ZT optimum, resonator Q. Desktop GUI serves the same panel via
 /api/spice (v0.10.1; before that the panel silently did nothing in
 semi-gui.exe because it only called the embedded-WASM exports). Four-layer profiles
 (v0.6.1): SCR drawn/profiled as P-N-P-N and IGBT as P+ collector /

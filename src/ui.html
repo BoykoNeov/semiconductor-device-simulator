@@ -250,6 +250,10 @@
         <button data-k="17">Solar SQ limit</button>
         <button data-k="18">Single-electron</button>
         <button data-k="19">Josephson</button>
+        <button data-k="20">Memristor RRAM</button>
+        <button data-k="21">Hall effect</button>
+        <button data-k="22">Thermoelectric</button>
+        <button data-k="23">MEMS resonator</button>
         <button id="circRun">▶ Run circuit</button>
         <span class="note" id="circStatus"></span>
       </div>
@@ -1211,7 +1215,7 @@ async function runDD(force=false){
 // ---------------- circuit mode ----------------
 let circKind = 0;
 const CIRC_NAMES = ["Half-wave rectifier","Full-wave bridge","CMOS inverter (VTC)",
-  "Common-emitter amplifier","Common-source amplifier","Ring oscillator (5 stages)","NAND gate (VTC, B=1)","SRAM cell (butterfly + SNM)","DRAM 1T1C + sense amplifier","Floating-gate flash (FN program/erase)","CMOS latch-up (parasitic PNPN)","Double-pulse switching loss + SOA","Ageing: NBTI/HCI dVth(t)","Noise spectral density","ESD HBM pulse + clamp","Thermal transient Zth(t)","CMOS energy-delay vs Vdd (DVFS)","Shockley-Queisser limit","Coulomb blockade staircase","Josephson Shapiro steps"];
+  "Common-emitter amplifier","Common-source amplifier","Ring oscillator (5 stages)","NAND gate (VTC, B=1)","SRAM cell (butterfly + SNM)","DRAM 1T1C + sense amplifier","Floating-gate flash (FN program/erase)","CMOS latch-up (parasitic PNPN)","Double-pulse switching loss + SOA","Ageing: NBTI/HCI dVth(t)","Noise spectral density","ESD HBM pulse + clamp","Thermal transient Zth(t)","CMOS energy-delay vs Vdd (DVFS)","Shockley-Queisser limit","Coulomb blockade staircase","Josephson Shapiro steps","RRAM pinched hysteresis","Hall voltage vs B","Thermoelectric ZT vs doping","MEMS Lorentzian resonance"];
 function circLabels(){
   $("circAmpV").textContent = parseFloat($("circAmp").value).toFixed(1)+" V";
   $("circFreqV").textContent = $("circFreq").value+" Hz";
@@ -1249,6 +1253,14 @@ async function runCircuit(){
     else if(circKind===5) stats += "frequency <b>"+fmtFreq(o.gain)+"</b> · period "+fmtTime(o.ripple)+
       " · stage delay <b>"+fmtTime(o.vth)+"</b> · P<sub>supply</sub> "+(o.pSupply*1000).toPrecision(3)+
       " mW · C<sub>node</sub> "+(o.rEff*1e15).toPrecision(3)+" fF — switch eras to see delay scaling";
+    else if(circKind===20) stats += "sine ±"+o.vAvg.toFixed(1)+" V · R<sub>on</sub> "+o.pSupply.toFixed(0)+" Ω / R<sub>off</sub> "+(o.rEff/1000).toFixed(0)+" kΩ (×"+o.ripple.toFixed(0)+")"+
+      " · pinched hysteresis: loop closes at V=0, the memristor fingerprint · I<sub>peak</sub> "+o.vth.toFixed(2)+" mA";
+    else if(circKind===21) stats += "I=1 mA, t=1 µm · V<sub>H</sub> @1 T <b>"+o.ripple.toFixed(2)+" mV</b>"+
+      " · mobility ~"+o.gain.toFixed(0)+" cm²/Vs · sign of V<sub>H</sub> gives carrier type · GMR spin valve ~"+o.pLoad.toFixed(0)+"%";
+    else if(circKind===22) stats += "ZT max <b>"+o.ripple.toFixed(2)+"</b> at n=10<sup>"+o.vAvg.toFixed(1)+"</sup> cm<sup>-3</sup>"+
+      " · S "+o.gain.toFixed(0)+" µV/K · Peltier ΔT<sub>max</sub> ~"+o.vth.toFixed(0)+" K · generator η ~"+o.pLoad.toFixed(1)+"%";
+    else if(circKind===23) stats += "f<sub>0</sub> "+o.vAvg.toFixed(1)+" MHz · Q <b>"+o.ripple.toFixed(0)+"</b>"+
+      " · bandwidth "+o.gain.toFixed(2)+" kHz · motional R ~"+o.vth.toFixed(0)+" Ω";
     else if(circKind===16) stats += "V<sub>th</sub> "+o.pSupply.toFixed(2)+" V · C "+o.rEff.toFixed(0)+" fF"+
       " · energy optimum <b>V<sub>dd</sub> "+o.ripple.toFixed(2)+" V, "+o.gain.toFixed(1)+" fJ/op</b> (delay "+o.vth.toFixed(2)+" ns)"+
       " · at nominal "+o.vAvg.toFixed(1)+" V: "+o.pLoad.toFixed(1)+" fJ — below optimum leakage energy wins";
@@ -1332,7 +1344,7 @@ function drawCircuit(o){
   ctx.fillStyle="#c9d6f2";ctx.font="12px system-ui";
   ctx.fillText(yHi.toFixed(1)+" V",8,py(yHi)+4);
   ctx.fillText(yLo.toFixed(1)+" V",8,py(yLo)+4);
-  ctx.fillText((circKind===2||circKind===6||circKind===7)?"Vin (V)":circKind===10?"log10 Iinj (A) →":circKind===12?"log10 years →":circKind===13?"log10 Hz →":circKind===15?"log10 s →":circKind===16?"Vdd (V) →":circKind===17?"Eg (eV) →":circKind===18?"V (mV) →":circKind===19?"I (µA) →":"time →",padL+pw-90,H-12);
+  ctx.fillText((circKind===2||circKind===6||circKind===7)?"Vin (V)":circKind===10?"log10 Iinj (A) →":circKind===12?"log10 years →":circKind===13?"log10 Hz →":circKind===15?"log10 s →":circKind===16?"Vdd (V) →":circKind===17?"Eg (eV) →":circKind===18?"V (mV) →":circKind===19?"I (µA) →":circKind===20?"V (V) →":circKind===21?"B (T) →":circKind===22?"log10 n (cm-3) →":circKind===23?"f (MHz) →":"time →",padL+pw-90,H-12);
   const series=(arr,color,label,ly)=>{
     ctx.strokeStyle=color;ctx.lineWidth=2.4;ctx.beginPath();
     for(let k=0;k<arr.length;k++){
@@ -1349,8 +1361,8 @@ function drawCircuit(o){
     }
     ctx.stroke();ctx.lineWidth=1;ctx.fillStyle="#ff7ab6";
     ctx.fillText("mirrored VTC (butterfly)",padL+10,padT+16);
-  } else if(circKind!==2&&circKind!==6&&circKind!==10) series(o.vin,"#8fa3c8",circKind===5?"node 0":circKind===8?"BL":circKind===9?"ΔVth program":circKind===10?"Iinj (mA, log)":circKind===11?"Vds":circKind===12?"ΔVth (mV)":circKind===13?"nV/√Hz total":circKind===14?"I clamp (A)":circKind===15?"ΔT (K)":circKind===16?"E/op (fJ)":circKind===17?"η (%)":circKind===18?"I (nA)":circKind===19?"V (µV)":"Vin",padT+16);
-  series(o.vout,"#57c7ff",(circKind===2||circKind===6)?"Vout (VTC)":circKind===5?"node 1":circKind===7?"inverter VTC":circKind===8?"BLB":circKind===9?"ΔVth erase":circKind===10?"Vsupply node":circKind===11?"Id (A)":circKind===12?"50 mV limit":circKind===13?"white floor":circKind===14?"V clamp":circKind===15?"steady ΔT":circKind===16?"delay (ns)":circKind===17?"SQ 33.7%":circKind===18?"ohmic":circKind===19?"":"Vout",padT+34);
+  } else if(circKind!==2&&circKind!==6&&circKind!==10) series(o.vin,"#8fa3c8",circKind===5?"node 0":circKind===8?"BL":circKind===9?"ΔVth program":circKind===10?"Iinj (mA, log)":circKind===11?"Vds":circKind===12?"ΔVth (mV)":circKind===13?"nV/√Hz total":circKind===14?"I clamp (A)":circKind===15?"ΔT (K)":circKind===16?"E/op (fJ)":circKind===17?"η (%)":circKind===18?"I (nA)":circKind===19?"V (µV)":circKind===20?"I (mA)":circKind===21?"VH (mV)":circKind===22?"ZT":circKind===23?"|response|":"Vin",padT+16);
+  series(o.vout,"#57c7ff",(circKind===2||circKind===6)?"Vout (VTC)":circKind===5?"node 1":circKind===7?"inverter VTC":circKind===8?"BLB":circKind===9?"ΔVth erase":circKind===10?"Vsupply node":circKind===11?"Id (A)":circKind===12?"50 mV limit":circKind===13?"white floor":circKind===14?"V clamp":circKind===15?"steady ΔT":circKind===16?"delay (ns)":circKind===17?"SQ 33.7%":circKind===18?"ohmic":circKind===19?"":circKind===20?"state x":circKind===21?"":circKind===22?"ZT=1":circKind===23?"-3 dB":"Vout",padT+34);
 }
 // ---------------- transient DD ----------------
 let ddTran = null;
@@ -1611,8 +1623,11 @@ async function init(){
       else if(circKind===15){ $("circAmp").value = 5; }
       else if(circKind===18){ $("circAmp").value = 1; }
       else if(circKind===19){ $("circAmp").value = 10; $("circFreq").value = 10000000; }
+      else if(circKind===20){ $("circAmp").value = 2; }
+      else if(circKind===21){ $("circAmp").value = 1; }
+      else if(circKind===23){ $("circAmp").value = 10; }
       else if(circKind===2||circKind===5||circKind===6||circKind===7||circKind===8){ $("circAmp").value = state.era>=5?1:5; }
-      if(circKind>=3 && circKind!==11){ $("circFreq").value = 1000; }
+      if(circKind>=3 && circKind!==11 && circKind!==19){ $("circFreq").value = 1000; }
       circLabels(); runCircuit();
     });
   });
@@ -1692,6 +1707,10 @@ init();
     "11":"Double-pulse switching loss Eon/Eoff + SOA trajectory (amp=Vbus/20, freq=Rg)",
     "15":"Thermal transient: Foster Zth ladder (amp=power W)",
     "19":"Josephson: Shapiro steps (amp=Ic uA, freq=RF)",
+    "23":"MEMS resonator: Q Lorentzian (amp=f0 MHz)",
+    "22":"Thermoelectric: ZT vs doping",
+    "21":"Hall effect: VH=IB/nqt (amp=B tesla)",
+    "20":"RRAM memristor: filament state, pinched loop",
     "18":"Single-electron: Coulomb staircase (amp=island aF)",
     "17":"Shockley-Queisser detailed-balance limit vs Eg",
     "16":"DVFS: energy vs Vdd, leakage optimum",
