@@ -85,7 +85,11 @@ pub fn solve_circuit(p: &CircuitParams) -> CircuitOutput {
         8 => dram_cell(p),
         9 => flash_cell(p),
         10 => latchup_cell(p),
-        _ => switching_cell(p),
+        11 => switching_cell(p),
+        12 => ageing_cell(p),
+        13 => noise_cell(p),
+        14 => esd_cell(p),
+        _ => thermal_cell(p),
     }
 }
 
@@ -862,6 +866,116 @@ fn switching_cell(p: &CircuitParams) -> CircuitOutput {
         vth_inv: peak_w,
         r_eff: rg,
     }
+}
+
+
+/// Ageing: NBTI/HCI dVth = A * Vstress^m * exp(-Ea/kT) * t^n.
+/// amp = stress voltage (V), temp from CircuitParams.
+/// Stats: v_ripple=dVth@10yr (V), gain=exponent n, vth_inv=years to 50mV,
+/// p_load_w=dVth@1yr, efficiency=within 50mV@10yr.
+fn ageing_cell(p: &CircuitParams) -> CircuitOutput {
+    let v = p.amp.clamp(0.5, 12.0);
+    let tk = p.temp_c + 273.15;
+    let n_exp = 0.25;
+    let ea = 0.25; // eV effective
+    let a0 = 1.5e-4 * (v / 1.0).powf(4.0) * (-ea / 8.617e-5 * (1.0 / tk - 1.0 / 298.15)).exp();
+    let dvth = |years: f64| a0 * (years * 3.156e7).powf(n_exp);
+    let steps = 360usize;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    for k in 0..=steps {
+        let log_y = -4.0 + 6.0 * k as f64 / steps as f64; // 1e-4..100 yr
+        let y = 10f64.powf(log_y);
+        t.push(y);
+        vin.push(dvth(y) * 1000.0);
+        vout.push(50.0);
+        idev.push(dvth(y));
+    }
+    let years_50 = (0.05 / a0).powf(1.0 / n_exp) / 3.156e7;
+    CircuitOutput { kind: 12, t, vin, vout, i_dev: idev, v_avg: v,
+        v_ripple: dvth(10.0), gain: n_exp, p_load_w: dvth(1.0),
+        p_supply_w: a0, efficiency: if dvth(10.0) < 0.05 { 1.0 } else { 0.0 },
+        vth_inv: years_50, r_eff: ea }
+}
+
+/// Noise: thermal 4kTR + shot 2qI + 1/f K/f spectral density vs f.
+/// amp = bias current mA. Stats: v_ripple=corner Hz, gain=white nV/rtHz,
+/// vth_inv=integrated uVrms 10Hz-1MHz, p_load_w=shot pA/rtHz.
+fn noise_cell(p: &CircuitParams) -> CircuitOutput {
+    let i_ma = p.amp.clamp(0.01, 100.0);
+    let tk = p.temp_c + 273.15;
+    let r = 1000.0;
+    let s_thermal = 4.0 * 1.381e-23 * tk * r; // V^2/Hz
+    let s_shot_i = 2.0 * 1.602e-19 * i_ma * 1e-3; // A^2/Hz
+    let s_shot = s_shot_i * r * r;
+    let k_flicker = 1.0e-12 * i_ma; // V^2 at 1 Hz
+    let s_white = s_thermal + s_shot;
+    let corner = k_flicker / s_white;
+    let steps = 360usize;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    for k in 0..=steps {
+        let log_f = 0.0 + 7.0 * k as f64 / steps as f64;
+        let f = 10f64.powf(log_f);
+        t.push(f);
+        vin.push((s_white + k_flicker / f).sqrt() * 1e9);
+        vout.push(s_white.sqrt() * 1e9);
+        idev.push((k_flicker / f).sqrt() * 1e9);
+    }
+    let integ = (s_white * 1e6 + k_flicker * (1e6f64 / 10.0).ln()).sqrt();
+    CircuitOutput { kind: 13, t, vin, vout, i_dev: idev, v_avg: i_ma,
+        v_ripple: corner, gain: s_white.sqrt() * 1e9, p_load_w: s_shot_i.sqrt() * 1e12,
+        p_supply_w: s_thermal.sqrt() * 1e9, efficiency: 1.0,
+        vth_inv: integ * 1e6, r_eff: r }
+}
+
+/// ESD HBM: 100pF charged to amp*500 V through 1.5k into clamp.
+/// Stats: v_ripple=peak A, gain=clamp V, vth_inv=energy mJ,
+/// p_load_w=tau ns, efficiency=survives (<2kV era3 / scaled).
+fn esd_cell(p: &CircuitParams) -> CircuitOutput {
+    let v_hbm = (p.amp * 500.0).clamp(250.0, 8000.0);
+    let r_hbm = 1500.0;
+    let c_hbm = 100e-12;
+    let v_clamp = [12.0, 10.0, 9.0, 8.0, 6.0, 5.0, 4.0][p.era.min(6)];
+    let i_peak = (v_hbm - v_clamp) / r_hbm;
+    let tau = r_hbm * c_hbm;
+    let energy = 0.5 * c_hbm * v_hbm * v_hbm;
+    let steps = 360usize;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    for k in 0..=steps {
+        let tt = 600e-9 * k as f64 / steps as f64;
+        let i = i_peak * (-tt / tau).exp() * (1.0 - (-tt / 10e-9).exp());
+        t.push(tt);
+        vin.push(i);
+        vout.push(v_clamp + i * 2.0);
+        idev.push(i);
+    }
+    let v_fail = [500.0, 800.0, 1200.0, 2000.0, 2000.0, 1500.0, 1000.0][p.era.min(6)];
+    CircuitOutput { kind: 14, t, vin, vout, i_dev: idev, v_avg: v_hbm,
+        v_ripple: i_peak, gain: v_clamp, p_load_w: tau * 1e9,
+        p_supply_w: v_fail, efficiency: if v_hbm <= v_fail { 1.0 } else { 0.0 },
+        vth_inv: energy * 1000.0, r_eff: r_hbm }
+}
+
+/// Thermal transient: Foster ladder Zth(t), pulsed power amp W.
+/// Stats: v_ripple=Zth steady K/W, gain=dT steady, vth_inv=dT@1ms,
+/// p_load_w=dT@1s.
+fn thermal_cell(p: &CircuitParams) -> CircuitOutput {
+    let power = p.amp.clamp(0.1, 100.0);
+    let stages = [(0.5, 1e-4), (1.0, 1e-3), (2.0, 0.05), (3.0, 1.0), (3.5, 30.0)];
+    let zth = |t: f64| stages.iter().map(|(r, tau)| r * (1.0 - (-t / tau).exp())).sum::<f64>();
+    let steps = 360usize;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    for k in 0..=steps {
+        let log_t = -5.0 + 7.0 * k as f64 / steps as f64;
+        let tt = 10f64.powf(log_t);
+        t.push(tt);
+        vin.push(power * zth(tt));
+        vout.push(power * 10.0);
+        idev.push(zth(tt));
+    }
+    CircuitOutput { kind: 15, t, vin, vout, i_dev: idev, v_avg: power,
+        v_ripple: 10.0, gain: power * 10.0, p_load_w: power * zth(1.0),
+        p_supply_w: power * zth(0.001), efficiency: 1.0,
+        vth_inv: power * zth(0.001), r_eff: 10.0 }
 }
 
 pub fn flatten_circuit(o: &CircuitOutput) -> Vec<f64> {

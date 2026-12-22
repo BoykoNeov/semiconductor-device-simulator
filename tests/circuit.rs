@@ -211,3 +211,18 @@ fn switching_loss_era_scaling() {
     assert!(gan.v_ripple < sic.v_ripple, "GaN fastest");
     assert!(sic.efficiency > 0.0, "inside SOA at 400V/20A");
 }
+
+#[test]
+fn ageing_noise_esd_thermal() {
+    let age = solve_circuit(&cp(12, 6, 5, 1.2, 0.0));
+    assert!(age.v_ripple > 0.0 && age.v_ripple < 0.2, "dVth10yr {}", age.v_ripple);
+    let noise = solve_circuit(&cp(13, 6, 5, 1.0, 0.0));
+    assert!(noise.gain > 3.0 && noise.gain < 25.0, "white {}", noise.gain);
+    assert!(noise.v_ripple > 0.0);
+    let esd = solve_circuit(&cp(14, 6, 3, 4.0, 0.0));
+    assert!((esd.v_ripple - 1.328).abs() < 0.05, "Ipeak {}", esd.v_ripple);
+    assert!(esd.efficiency > 0.0, "2kV survives era3");
+    let th = solve_circuit(&cp(15, 6, 5, 5.0, 0.0));
+    assert!((th.gain - 50.0).abs() < 0.1);
+    assert!(th.vth_inv < th.p_load_w && th.p_load_w < th.gain);
+}

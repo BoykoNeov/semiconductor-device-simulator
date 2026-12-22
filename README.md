@@ -115,7 +115,8 @@ share link (v0.21): state in URL hash / JSON file. Guided tour
 Latch-up (v0.23): CMOS parasitic PNPN trigger vs injection,
 well resistance by era, Vhold clamp. Switching+SOA (v0.24):
 double-pulse Eon/Eoff by era (Si IGBT tail -> SiC -> GaN),
-SOA peak/margin. Desktop GUI serves the same panel via
+SOA peak/margin. Ageing/noise/ESD/thermal (v0.25): NBTI/HCI
+dVth(t), thermal+shot+1/f noise, HBM clamp pulse, Foster Zth(t). Desktop GUI serves the same panel via
 /api/spice (v0.10.1; before that the panel silently did nothing in
 semi-gui.exe because it only called the embedded-WASM exports). Four-layer profiles
 (v0.6.1): SCR drawn/profiled as P-N-P-N and IGBT as P+ collector /
