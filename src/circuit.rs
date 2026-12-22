@@ -89,7 +89,11 @@ pub fn solve_circuit(p: &CircuitParams) -> CircuitOutput {
         12 => ageing_cell(p),
         13 => noise_cell(p),
         14 => esd_cell(p),
-        _ => thermal_cell(p),
+        15 => thermal_cell(p),
+        16 => dvfs_cell(p),
+        17 => sq_cell(p),
+        18 => set_cell(p),
+        _ => josephson_cell(p),
     }
 }
 
@@ -976,6 +980,126 @@ fn thermal_cell(p: &CircuitParams) -> CircuitOutput {
         v_ripple: 10.0, gain: power * 10.0, p_load_w: power * zth(1.0),
         p_supply_w: power * zth(0.001), efficiency: 1.0,
         vth_inv: power * zth(0.001), r_eff: 10.0 }
+}
+
+
+/// DVFS energy-delay: E_dyn=C V^2, delay ~ V/(V-Vth)^1.3,
+/// E_leak = V*I_leak*delay. Sweep Vdd. Era Vth/C/leak.
+/// Stats: v_ripple=Vopt, gain=Emin fJ, vth_inv=delay@Vopt ns,
+/// p_load_w=E@nominal fJ.
+fn dvfs_cell(p: &CircuitParams) -> CircuitOutput {
+    let (vth, c_ff, i_leak_ua, v_nom) = [
+        (1.5, 500.0, 0.001, 5.0), (1.2, 300.0, 0.01, 5.0),
+        (1.0, 100.0, 0.1, 3.3), (1.8, 50.0, 1.0, 5.0),
+        (0.6, 5.0, 0.5, 1.8), (0.38, 1.0, 2.0, 1.0),
+        (0.30, 0.5, 1.0, 0.8),
+    ][p.era.min(6)];
+    let delay_ns = |v: f64| {
+        let d = (v - vth).max(0.01);
+        0.1 * v / d.powf(1.3) * c_ff
+    };
+    let energy_fj = |v: f64| {
+        c_ff * v * v + v * i_leak_ua * 1e-6 * delay_ns(v) * 1e-9 * 1e15
+    };
+    let steps = 360usize;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    let (mut v_opt, mut e_min) = (v_nom, f64::MAX);
+    for k in 0..=steps {
+        let v = vth + 0.05 + (v_nom * 1.3 - vth - 0.05) * k as f64 / steps as f64;
+        let e = energy_fj(v);
+        if e < e_min { e_min = e; v_opt = v; }
+        t.push(v);
+        vin.push(e);
+        vout.push(delay_ns(v));
+        idev.push(e * delay_ns(v));
+    }
+    CircuitOutput { kind: 16, t, vin, vout, i_dev: idev, v_avg: v_nom,
+        v_ripple: v_opt, gain: e_min, p_load_w: energy_fj(v_nom),
+        p_supply_w: vth, efficiency: 1.0, vth_inv: delay_ns(v_opt), r_eff: c_ff }
+}
+
+/// Shockley-Queisser: eta(Eg) detailed balance approx.
+/// Photon flux above Eg from 5800K blackbody fraction, Voc~Eg-0.3.
+/// Stats: v_ripple=eta_max, gain=Eg_opt, vth_inv=eta_Si(1.12),
+/// p_load_w=eta_tandem approx.
+fn sq_cell(_p: &CircuitParams) -> CircuitOutput {
+    let eta = |eg: f64| {
+        // Fraction of solar power above Eg (5800K BB, approx integral)
+        let x = eg / 0.5; // kT_sun ~0.5 eV
+        let frac_photons = (-x).exp() * (x * x + 2.0 * x + 2.0) / 2.404;
+        let voc = (eg - 0.30).max(0.0);
+        (frac_photons * voc * 0.78).clamp(0.0, 0.45)
+    };
+    let steps = 360usize;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    let (mut eg_opt, mut eta_max) = (1.34, 0.0f64);
+    for k in 0..=steps {
+        let eg = 0.3 + 2.7 * k as f64 / steps as f64;
+        let e = eta(eg);
+        if e > eta_max { eta_max = e; eg_opt = eg; }
+        t.push(eg);
+        vin.push(e * 100.0);
+        vout.push(33.7);
+        idev.push(e);
+    }
+    CircuitOutput { kind: 17, t, vin, vout, i_dev: idev, v_avg: 1.12,
+        v_ripple: eta_max, gain: eg_opt, p_load_w: 0.46,
+        p_supply_w: eta(1.12), efficiency: 1.0, vth_inv: eta(1.12), r_eff: 5800.0 }
+}
+
+/// Single-electron transistor: Coulomb staircase, Ec=e^2/2C.
+/// amp = island capacitance aF. Stats: v_ripple=Ec meV,
+/// gain=Ec/kT@300K, vth_inv=T_max K, p_load_w=step mV.
+fn set_cell(p: &CircuitParams) -> CircuitOutput {
+    let c_af = p.amp.clamp(0.1, 100.0);
+    let ec_ev = 1.602e-19 / (2.0 * c_af * 1e-18);
+    let tk = p.temp_c + 273.15;
+    let kt_ev = 8.617e-5 * tk;
+    let steps = 360usize;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    for k in 0..=steps {
+        let v_mv = -200.0 + 400.0 * k as f64 / steps as f64;
+        let v = v_mv / 1000.0;
+        // Staircase smoothed by kT/Ec
+        let n = (v / (2.0 * ec_ev)).round();
+        let smooth = (kt_ev / ec_ev).min(1.0);
+        let i_na = (n * 2.0 * ec_ev + smooth * v) * 100.0;
+        t.push(v_mv);
+        vin.push(i_na);
+        vout.push(v_mv * 0.1);
+        idev.push(i_na);
+    }
+    CircuitOutput { kind: 18, t, vin, vout, i_dev: idev, v_avg: c_af,
+        v_ripple: ec_ev * 1000.0, gain: ec_ev / kt_ev,
+        p_load_w: 2.0 * ec_ev * 1000.0, p_supply_w: tk, efficiency: if ec_ev > 5.0 * kt_ev { 1.0 } else { 0.0 },
+        vth_inv: ec_ev / (5.0 * 8.617e-5), r_eff: c_af }
+}
+
+/// Josephson junction: I=Ic sin(phi), Shapiro steps V=n*hf/2e.
+/// amp = Ic uA, freq = RF GHz scaled (freq/1e6).
+/// Stats: v_ripple=step uV, gain=Ic uA, vth_inv=Ej/Ec-ish,
+/// p_load_w=plasma GHz.
+fn josephson_cell(p: &CircuitParams) -> CircuitOutput {
+    let ic_ua = p.amp.clamp(0.1, 1000.0);
+    let f_ghz = (p.freq / 1e6).clamp(0.1, 100.0);
+    let v_step_uv = 2.068 * f_ghz; // h/2e = 2.068 uV/GHz
+    let steps = 360usize;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    for k in 0..=steps {
+        let i_ua = -2.0 * ic_ua + 4.0 * ic_ua * k as f64 / steps as f64;
+        // Shapiro staircase: plateaus at n*v_step
+        let x = i_ua / ic_ua;
+        let n = x.round().clamp(-3.0, 3.0);
+        let v_uv = if x.abs() < 1.0 { 0.0 } else { n * v_step_uv + (x - n) * v_step_uv * 0.3 };
+        t.push(i_ua);
+        vin.push(v_uv);
+        vout.push(i_ua * 0.1);
+        idev.push(v_uv);
+    }
+    let ej_ev = 2.05e-3 * ic_ua; // Ej = hbar Ic/2e ~2.05 meV per uA... scaled
+    CircuitOutput { kind: 19, t, vin, vout, i_dev: idev, v_avg: f_ghz,
+        v_ripple: v_step_uv, gain: ic_ua, p_load_w: (ic_ua * 10.0).sqrt(),
+        p_supply_w: ej_ev * 1000.0, efficiency: 1.0, vth_inv: ej_ev * 1000.0, r_eff: 2.068 }
 }
 
 pub fn flatten_circuit(o: &CircuitOutput) -> Vec<f64> {

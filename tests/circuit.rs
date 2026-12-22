@@ -226,3 +226,17 @@ fn ageing_noise_esd_thermal() {
     assert!((th.gain - 50.0).abs() < 0.1);
     assert!(th.vth_inv < th.p_load_w && th.p_load_w < th.gain);
 }
+
+#[test]
+fn dvfs_sq_set_josephson() {
+    let dvfs = solve_circuit(&cp(16, 6, 5, 1.0, 0.0));
+    assert!(dvfs.v_ripple > 0.38 && dvfs.v_ripple < 1.0, "Vopt {}", dvfs.v_ripple);
+    let sq = solve_circuit(&cp(17, 3, 5, 1.0, 0.0));
+    assert!(sq.v_ripple > 0.25 && sq.v_ripple < 0.40, "eta_max {}", sq.v_ripple);
+    assert!(sq.gain > 0.9 && sq.gain < 1.8, "Eg_opt {}", sq.gain);
+    let set = solve_circuit(&cp(18, 6, 6, 1.0, 0.0));
+    assert!((set.v_ripple - 80.1).abs() < 2.0, "Ec meV {}", set.v_ripple);
+    let mut jjp = cp(19, 6, 6, 10.0, 0.0); jjp.freq = 10_000_000.0;
+    let jj = solve_circuit(&jjp);
+    assert!((jj.v_ripple - 20.68).abs() < 0.1, "Shapiro uV {}", jj.v_ripple);
+}
