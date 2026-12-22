@@ -236,7 +236,7 @@ fn dvfs_sq_set_josephson() {
     assert!(sq.gain > 0.9 && sq.gain < 1.8, "Eg_opt {}", sq.gain);
     let set = solve_circuit(&cp(18, 6, 6, 1.0, 0.0));
     assert!((set.v_ripple - 80.1).abs() < 2.0, "Ec meV {}", set.v_ripple);
-    let mut jjp = cp(19, 6, 6, 10.0, 0.0); jjp.freq = 10_000_000.0;
+    let mut jjp = cp(19, 6, 6, 10.0, 0.0); jjp.freq = 5000.0;
     let jj = solve_circuit(&jjp);
     assert!((jj.v_ripple - 20.68).abs() < 0.1, "Shapiro uV {}", jj.v_ripple);
 }

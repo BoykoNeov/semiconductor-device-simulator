@@ -1085,7 +1085,7 @@ fn set_cell(p: &CircuitParams) -> CircuitOutput {
 /// p_load_w=plasma GHz.
 fn josephson_cell(p: &CircuitParams) -> CircuitOutput {
     let ic_ua = p.amp.clamp(0.1, 1000.0);
-    let f_ghz = (p.freq / 1e6).clamp(0.1, 100.0);
+    let f_ghz = (p.freq / 500.0).clamp(0.1, 100.0);
     let v_step_uv = 2.068 * f_ghz; // h/2e = 2.068 uV/GHz
     let steps = 360usize;
     let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
