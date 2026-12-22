@@ -241,6 +241,7 @@
         <button data-k="8">DRAM + sense amp</button>
         <button data-k="9">Flash cell</button>
         <button data-k="10">CMOS latch-up</button>
+        <button data-k="11">Switching + SOA</button>
         <button id="circRun">▶ Run circuit</button>
         <span class="note" id="circStatus"></span>
       </div>
@@ -1202,7 +1203,7 @@ async function runDD(force=false){
 // ---------------- circuit mode ----------------
 let circKind = 0;
 const CIRC_NAMES = ["Half-wave rectifier","Full-wave bridge","CMOS inverter (VTC)",
-  "Common-emitter amplifier","Common-source amplifier","Ring oscillator (5 stages)","NAND gate (VTC, B=1)","SRAM cell (butterfly + SNM)","DRAM 1T1C + sense amplifier","Floating-gate flash (FN program/erase)","CMOS latch-up (parasitic PNPN)"];
+  "Common-emitter amplifier","Common-source amplifier","Ring oscillator (5 stages)","NAND gate (VTC, B=1)","SRAM cell (butterfly + SNM)","DRAM 1T1C + sense amplifier","Floating-gate flash (FN program/erase)","CMOS latch-up (parasitic PNPN)","Double-pulse switching loss + SOA"];
 function circLabels(){
   $("circAmpV").textContent = parseFloat($("circAmp").value).toFixed(1)+" V";
   $("circFreqV").textContent = $("circFreq").value+" Hz";
@@ -1240,6 +1241,9 @@ async function runCircuit(){
     else if(circKind===5) stats += "frequency <b>"+fmtFreq(o.gain)+"</b> · period "+fmtTime(o.ripple)+
       " · stage delay <b>"+fmtTime(o.vth)+"</b> · P<sub>supply</sub> "+(o.pSupply*1000).toPrecision(3)+
       " mW · C<sub>node</sub> "+(o.rEff*1e15).toPrecision(3)+" fF — switch eras to see delay scaling";
+    else if(circKind===11) stats += "V<sub>bus</sub> "+o.vAvg.toFixed(0)+" V · I<sub>load</sub> 20 A · R<sub>g</sub> "+o.rEff.toFixed(0)+" Ω"+
+      " · E<sub>on</sub>+E<sub>off</sub> <b>"+(o.ripple*1000).toFixed(2)+" mJ</b> → P<sub>sw</sub> @50 kHz <b>"+o.gain.toFixed(1)+" W</b>"+
+      " · t<sub>sw</sub> "+o.pSupply.toFixed(0)+" ns · SOA peak "+(o.vth/1000).toFixed(1)+" kW, margin ×"+o.pLoad.toFixed(1)+(o.eff>0?" (inside SOA)":" <b>outside SOA</b>");
     else if(circKind===10) stats += "trigger I<sub>inj</sub> <b>"+fmtI(o.ripple)+"</b> (R<sub>well</sub> "+o.pSupply.toFixed(0)+" Ω, 0.7 V/R<sub>w</sub>)"+
       " · α<sub>pnp</sub>+α<sub>npn</sub>="+o.gain.toFixed(2)+" (>1 regenerates)"+
       " · latched: V<sub>hold</sub> "+o.vth.toFixed(1)+" V, supply current <b>"+fmtI(o.pLoad)+"</b> until power removed";
@@ -1316,8 +1320,8 @@ function drawCircuit(o){
     }
     ctx.stroke();ctx.lineWidth=1;ctx.fillStyle="#ff7ab6";
     ctx.fillText("mirrored VTC (butterfly)",padL+10,padT+16);
-  } else if(circKind!==2&&circKind!==6&&circKind!==10) series(o.vin,"#8fa3c8",circKind===5?"node 0":circKind===8?"BL":circKind===9?"ΔVth program":circKind===10?"Iinj (mA, log)":"Vin",padT+16);
-  series(o.vout,"#57c7ff",(circKind===2||circKind===6)?"Vout (VTC)":circKind===5?"node 1":circKind===7?"inverter VTC":circKind===8?"BLB":circKind===9?"ΔVth erase":circKind===10?"Vsupply node":"Vout",padT+34);
+  } else if(circKind!==2&&circKind!==6&&circKind!==10) series(o.vin,"#8fa3c8",circKind===5?"node 0":circKind===8?"BL":circKind===9?"ΔVth program":circKind===10?"Iinj (mA, log)":circKind===11?"Vds":"Vin",padT+16);
+  series(o.vout,"#57c7ff",(circKind===2||circKind===6)?"Vout (VTC)":circKind===5?"node 1":circKind===7?"inverter VTC":circKind===8?"BLB":circKind===9?"ΔVth erase":circKind===10?"Vsupply node":circKind===11?"Id (A)":"Vout",padT+34);
 }
 // ---------------- transient DD ----------------
 let ddTran = null;
@@ -1571,8 +1575,9 @@ async function init(){
       document.querySelectorAll("#circTabs button[data-k]").forEach(x=>x.classList.toggle("on",x===b));
       if(circKind===9){ $("circAmp").value = 18; }
       else if(circKind===10){ $("circAmp").value = state.era>=5?3.3:5; }
+      else if(circKind===11){ $("circAmp").value = 20; $("circFreq").value = 10000; }
       else if(circKind===2||circKind===5||circKind===6||circKind===7||circKind===8){ $("circAmp").value = state.era>=5?1:5; }
-      if(circKind>=3){ $("circFreq").value = 1000; }
+      if(circKind>=3 && circKind!==11){ $("circFreq").value = 1000; }
       circLabels(); runCircuit();
     });
   });
@@ -1649,6 +1654,7 @@ init();
     "8":"DRAM 1T1C charge sharing + sense-amplifier latch",
     "9":"Floating-gate flash: Fowler-Nordheim program/erase, retention",
     "10":"CMOS latch-up: parasitic thyristor trigger vs injection current",
+    "11":"Double-pulse switching loss Eon/Eoff + SOA trajectory (amp=Vbus/20, freq=Rg)",
   };
   document.querySelectorAll("[data-k]").forEach(b=>{ if(HELP[b.dataset.k]) b.title=HELP[b.dataset.k]; });
   const PRESET=["1N4148: geometry x4, model lands on datasheet points",

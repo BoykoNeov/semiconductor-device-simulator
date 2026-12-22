@@ -84,7 +84,8 @@ pub fn solve_circuit(p: &CircuitParams) -> CircuitOutput {
         7 => sram_cell(p),
         8 => dram_cell(p),
         9 => flash_cell(p),
-        _ => latchup_cell(p),
+        10 => latchup_cell(p),
+        _ => switching_cell(p),
     }
 }
 
@@ -790,6 +791,76 @@ fn latchup_cell(p: &CircuitParams) -> CircuitOutput {
         efficiency: if alpha_sum > 1.0 { 1.0 } else { 0.0 },
         vth_inv: v_hold,
         r_eff: rw,
+    }
+}
+
+
+/// Double-pulse switching loss + SOA trajectory. Vbus = amp*20 V
+/// (amp slider 0.5..24 -> 10..480 V), Iload 20 A, gate resistance
+/// from freq slider scaled (1kHz..1MHz -> Rg 1..100 ohm log).
+/// Era switching times: Si BJT/IGBT slow with tail, SiC fast,
+/// GaN fastest. E = 0.5*V*I*t_overlap (triangular) + Qrr*Vbus.
+/// Waveform: vin=Vds, vout=Id (A, same axis scale note in UI).
+/// Stats: v_ripple=Eon+Eoff (J), gain=Psw at 50 kHz (W),
+/// vth_inv=peak SOA power (W), p_load_w=SOA margin ratio,
+/// efficiency=within SOA, p_supply_w=t_sw total ns.
+fn switching_cell(p: &CircuitParams) -> CircuitOutput {
+    let vbus = (p.amp * 20.0).clamp(10.0, 800.0);
+    let iload = 20.0;
+    let rg = 10f64.powf((p.freq.max(1.0).log10() - 3.0) / 3.0 * 2.0).clamp(1.0, 100.0);
+    // (t_on_ns, t_off_ns, qrr_uC, soa_peak_kw) by era
+    let (t_on, t_off, qrr, soa_kw) = [
+        (2000.0, 3000.0, 5.0, 2.0),
+        (1500.0, 2500.0, 4.0, 3.0),
+        (800.0, 1200.0, 2.0, 5.0),
+        (300.0, 600.0, 1.0, 10.0),   // Si IGBT era
+        (80.0, 100.0, 0.3, 20.0),    // fast Si / early SiC
+        (25.0, 30.0, 0.05, 40.0),    // SiC MOSFET
+        (8.0, 10.0, 0.0, 60.0),      // GaN (no Qrr)
+    ][p.era.min(6)];
+    let rg_factor = 0.5 + rg / 20.0;
+    let ton = t_on * rg_factor;
+    let toff = t_off * rg_factor;
+    let e_on = 0.5 * vbus * iload * ton * 1.0e-9 + qrr * 1.0e-6 * vbus;
+    let e_off = 0.5 * vbus * iload * toff * 1.0e-9;
+    let e_tot = e_on + e_off;
+    let peak_w = vbus * iload; // trajectory corner
+    let soa_margin = soa_kw * 1000.0 / peak_w;
+    let steps = 360usize;
+    let t_end_ns = (ton + toff) * 3.0;
+    let (mut t, mut vin, mut vout, mut idev) = (vec![], vec![], vec![], vec![]);
+    for k in 0..=steps {
+        let tt = t_end_ns * k as f64 / steps as f64;
+        // Turn-on: Id rises 0->Iload over ton, Vds falls after.
+        let (vds, id) = if tt < ton {
+            (vbus, iload * tt / ton)
+        } else if tt < 2.0 * ton {
+            (vbus * (1.0 - (tt - ton) / ton), iload)
+        } else if tt < 2.0 * ton + toff {
+            let f = (tt - 2.0 * ton) / toff;
+            (vbus * f, iload * (1.0 - f * 0.5))
+        } else {
+            (vbus, iload * 0.5 * (-(tt - 2.0 * ton - toff) / toff).exp())
+        };
+        t.push(tt * 1.0e-9);
+        vin.push(vds);
+        vout.push(id);
+        idev.push(vds * id);
+    }
+    CircuitOutput {
+        kind: 11,
+        t,
+        vin,
+        vout,
+        i_dev: idev,
+        v_avg: vbus,
+        v_ripple: e_tot,
+        gain: e_tot * 50_000.0,
+        p_load_w: soa_margin,
+        p_supply_w: ton + toff,
+        efficiency: if soa_margin > 1.0 { 1.0 } else { 0.0 },
+        vth_inv: peak_w,
+        r_eff: rg,
     }
 }
 

@@ -201,3 +201,13 @@ fn latchup_trigger_by_era() {
     assert!(*old.vout.last().unwrap() < 1.5, "latched clamp");
     assert!(old.vout[0] > 4.9, "unlatched at low injection");
 }
+
+#[test]
+fn switching_loss_era_scaling() {
+    let si = solve_circuit(&cp(11, 8, 3, 20.0, 10000.0));
+    let sic = solve_circuit(&cp(11, 8, 5, 20.0, 10000.0));
+    let gan = solve_circuit(&cp(11, 8, 6, 20.0, 10000.0));
+    assert!(si.v_ripple > sic.v_ripple * 5.0, "Si {} vs SiC {}", si.v_ripple, sic.v_ripple);
+    assert!(gan.v_ripple < sic.v_ripple, "GaN fastest");
+    assert!(sic.efficiency > 0.0, "inside SOA at 400V/20A");
+}
