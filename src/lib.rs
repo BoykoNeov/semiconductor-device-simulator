@@ -429,6 +429,12 @@ pub fn rth_eff(input: &Input, p: &Params) -> f64 {
     p.era.rth_k_w / input.geom_scale.clamp(0.2, 10000.0).sqrt()
 }
 
+/// Gate oxide thickness: logic oxides scale with the era, but a power
+/// device driven at 15 V keeps a thick one.
+pub fn tox_nm(device: Device, p: &Params) -> f64 {
+    if device == Device::Igbt { p.era.tox_nm.max(80.0) } else { p.era.tox_nm }
+}
+
 /// MOS / IGBT threshold voltage at temperature (about -0.8 mV/K).
 pub fn vth_at(device: Device, p: &Params, t_k: f64) -> f64 {
     let v0 = if device == Device::Igbt { p.era.vth.max(3.5) } else { p.era.vth };
@@ -498,10 +504,15 @@ fn mos_bias(input: &Input, p: &Params, t_k: f64, vgs: f64, vds: f64) -> MosBias 
         let a = (vp - v) / (2.0 * vt);
         if a > 40.0 { a } else { a.exp().ln_1p() }
     };
-    let (qf, qr) = (q_of(0.0), q_of(vds));
     let ec_l = 2.0 * p.mat.vsat / mu * l_cm;
+    // Once carriers move at vsat the drain-end charge stops falling; it holds
+    // at the value where the current below is largest.
+    let qf = q_of(0.0);
+    let b = 2.0 * vt / ec_l;
+    let q_sat = (1.0 + b * qf - (1.0 + 2.0 * b * qf).sqrt()) / b;
+    let qr = q_of(vds).max(q_sat);
     let id = 2.0 * MOS_N * k * vt * vt * (qf * qf - qr * qr)
-        / (1.0 + 2.0 * vt * (qf - qr) / ec_l);
+        / (1.0 + b * (qf - qr));
     MosBias { qf, qr, vp, cox, l_cm, w_cm, id }
 }
 
@@ -512,11 +523,14 @@ fn mos_id(input: &Input, p: &Params, t_k: f64, vgs: f64, vds: f64) -> f64 {
         return -mos_id(input, p, t_k, vgs - vds, -vds);
     }
     let lambda = 0.02 / p.era.feature_um.max(0.01).powf(0.35);
-    let mut id = mos_bias(input, p, t_k, vgs, vds).id * (1.0 + lambda * vds);
-    if vds > 0.6 * p.vbr {
-        id *= avalanche(vds, p.vbr).min(100.0);
-    }
-    id
+    let m = mos_bias(input, p, t_k, vgs, vds);
+    // Pairs generated in the reverse-biased drain junction (2 L long, at
+    // most 20 um, by W; lifetime 2 us) reach the
+    // drain whatever the gate does; this sets the off current of long channels.
+    let i_gen = Q * p.mat.ni(t_k) * depletion(p, t_k, -vds).0 / 2.0e-6
+        * (2.0 * m.l_cm).min(2.0e-3) * m.w_cm
+        * -(-vds / thermal_voltage(t_k)).exp_m1();
+    (m.id * (1.0 + lambda * vds) + i_gen) * avalanche(vds, p.vbr).min(100.0)
 }
 
 pub fn thermal_voltage(t_k: f64) -> f64 {
@@ -749,9 +763,7 @@ pub fn currents(input: &Input, p: &Params, t_k: f64) -> Currents {
             }
             let (mut ic, ib, beta) = eval(0.5 * (lo + hi));
             let _ = beta;
-            if v > 0.5 * p.vbr {
-                ic *= avalanche(v, p.vbr).min(50.0);
-            }
+            ic *= avalanche(v.max(0.0), p.vbr).min(50.0);
             out.i_main = clamp_i(ic);
             out.i_ctrl = clamp_i(ib);
             out.leakage = diode_is(p, t_k) / p.era.leakage_mult * beta0 * p.era.leakage_mult.sqrt(); // ICEO ~ beta * ICBO
@@ -795,9 +807,7 @@ pub fn currents(input: &Input, p: &Params, t_k: f64) -> Currents {
             let shape = (v.max(0.0) / vds_sat).tanh();
             let mobility = (298.15 / t_k).powf(1.5); // lattice scattering
             let mut id = idss * mobility * x * x * shape * (1.0 + 0.01 * v.max(0.0));
-            if v > 0.6 * p.vbr {
-                id *= avalanche(v, p.vbr).min(100.0);
-            }
+            id *= avalanche(v.max(0.0), p.vbr).min(100.0);
             out.i_main = clamp_i(id);
             // Gate junction: -Is in reverse, exponential once forward biased.
             out.i_ctrl = clamp_i(diode_is(p, t_k) * (vc / vt).clamp(-40.0, 40.0).exp_m1());
@@ -811,17 +821,17 @@ pub fn currents(input: &Input, p: &Params, t_k: f64) -> Currents {
             let k = 0.06 * input.geom_scale.clamp(0.05, 100000.0) * p.era.speed_mult.max(0.05);
             // Conductivity-modulated drift region: low Vce(sat) knee.
             let knee = 1.6 + 4.0 / (1.0 + vov);
-            // The P+ collector junction must turn on first: ~0.7 V offset.
-            let v_drift = 0.05 * ((v.max(0.0) - 0.7) / 0.05).min(600.0).exp().ln_1p();
+            // The P+ collector junction must turn on first (0.7 V in Si, 2.8 V in SiC).
+            let v_on = p.mat.eg300 - 0.42;
+            let v_drift = 0.05 * ((v.max(0.0) - v_on) / 0.05).min(600.0).exp().ln_1p();
             let mut ic = k * vov.powf(1.6) * (v_drift / knee).tanh();
-            if v > 0.6 * p.vbr {
-                ic *= avalanche(v, p.vbr).min(100.0);
-            }
-            out.i_main = clamp_i(ic);
+            ic *= avalanche(v.max(0.0), p.vbr).min(100.0);
+            out.i_main = 0.0; // set below, once the leakage is known
             out.i_ctrl = 0.0; // insulated gate (charge only, see transient)
             out.leakage = (diode_is(p, t_k) * 1.0e3 * p.era.leakage_mult).min(0.01 * p.era.imax_a);
+            out.i_main = clamp_i((ic + out.leakage) * -(-v.max(0.0) / thermal_voltage(t_k)).exp_m1());
             out.alpha = (vov / (vov + 2.0)).clamp(0.0, 1.0);
-            out.regime = if v > 0.92 * p.vbr { 3 } else if vov <= 0.0 { 9 } else if v < knee + 0.7 { 2 } else { 1 };
+            out.regime = if v > 0.92 * p.vbr { 3 } else if vov <= 0.0 { 9 } else if v < knee + v_on { 2 } else { 1 };
         }
         Device::Scr => {
             // Two-transistor regenerative model: I = (I_leak*M + Ig*alpha2)
@@ -832,17 +842,23 @@ pub fn currents(input: &Input, p: &Params, t_k: f64) -> Currents {
             let m = avalanche(v.max(0.0), p.vbr).min(1.0e3);
             let dvdt_term = (input.dvdt.max(0.0) / 200.0).min(0.6);
             let temp_term = ((t_k - 300.0) / 600.0).clamp(0.0, 0.25);
-            let alpha = (0.55 + 0.35 * (ig_a / (ig_a + 2.0e-3)) + dvdt_term + temp_term)
+            // Avalanche in the centre junction multiplies the loop gain, so
+            // the device also breaks over near Vbr without a gate; about
+            // 6 mA of gate current is enough to trigger it.
+            let alpha = ((0.55 + 0.6 * (ig_a / (ig_a + 2.0e-3)) + dvdt_term + temp_term) * m)
                 .clamp(0.0, 1.25);
             out.alpha = alpha;
             out.leakage = i_leak;
             out.i_ctrl = ig_a;
-            if alpha >= 1.0 && v > 1.0 {
-                // Latched: current set by external circuit / on-resistance.
-                out.i_main = clamp_i(((v - 1.1) / (2.0 * p.rs + 0.5)).max(0.0));
-                out.regime = 5;
+            // Nothing flows without a collecting field.
+            let on = -(-v.max(0.0) / thermal_voltage(t_k)).exp_m1();
+            if alpha >= 1.0 {
+                // Latched: a forward diode drop plus the on-resistance.
+                let drive = 0.05 * ((v.max(0.0) - p.mat.eg300) / 0.05).min(600.0).exp().ln_1p();
+                out.i_main = clamp_i(on * drive / (2.0 * p.rs + 0.5));
+                out.regime = if v > p.mat.eg300 - 0.3 { 5 } else { 9 };
             } else {
-                out.i_main = clamp_i((i_leak * m + ig_a * 0.5) / (1.0 - alpha).max(0.02));
+                out.i_main = clamp_i(on * (i_leak * m + ig_a * 0.5) / (1.0 - alpha).max(0.02));
                 out.regime = if v > 0.92 * p.vbr { 3 } else { 9 };
             }
         }
@@ -869,11 +885,13 @@ pub fn simulate(input: &Input) -> Output {
     // Electrothermal loop: power heats the junction, temperature changes
     // leakage / mobility / Vth, which changes power. Damped fixed point;
     // failure to converge at high Rth*dP/dT is thermal runaway.
+    // The SCR control input is a gate current in mA; its gate drops ~0.8 V.
+    let gate_volts = if device == Device::Scr { 0.8 } else { input.v_ctrl };
     let mut t_eff = t_amb;
     let mut cur = currents(input, &p, t_eff);
     for _ in 0..24 {
         let power = (input.v_main * cur.i_main).abs()
-            + (input.v_ctrl * cur.i_ctrl).abs().min(10.0);
+            + (gate_volts * cur.i_ctrl).abs().min(10.0);
         let tj = (t_amb + power * rth_eff(input, &p)).min(T_RUNAWAY);
         if (tj - t_eff).abs() < 0.05 {
             t_eff = tj;
@@ -884,7 +902,7 @@ pub fn simulate(input: &Input) -> Output {
     }
     cur = currents(input, &p, t_eff);
     let power = (input.v_main * cur.i_main).abs()
-        + (input.v_ctrl * cur.i_ctrl).abs().min(10.0);
+        + (gate_volts * cur.i_ctrl).abs().min(10.0);
     let tj_c = t_eff - 273.15;
     let vt = thermal_voltage(t_eff);
 
@@ -910,7 +928,7 @@ pub fn simulate(input: &Input) -> Output {
     let c_junction_pf = eps * p.area_cm2 / w_cap * 1.0e12;
     let capacitance_pf = match device {
         Device::Mosfet | Device::Igbt => {
-            let tox_cm = p.era.tox_nm * 1.0e-7;
+            let tox_cm = tox_nm(device, &p) * 1.0e-7;
             let cox = 3.9 * EPS0 / tox_cm;
             let l_cm = (p.era.feature_um * 1.0e-4).max(5.0e-7);
             let w_cm = 2.0 * l_cm * input.geom_scale.clamp(0.05, 100000.0);
@@ -945,7 +963,11 @@ pub fn simulate(input: &Input) -> Output {
             let mut rev = *input;
             rev.v_main = -0.5;
             let i_f = currents(&fwd, &p, t_eff).i_main.abs();
-            let i_r = currents(&rev, &p, t_eff).i_main.abs().max(1.0e-18);
+            // Below 1e-18 A the series-resistance solver only returns rounding.
+            let mut i_r = currents(&rev, &p, t_eff).i_main.abs();
+            if i_r < 1.0e-18 {
+                i_r = cur.leakage.max(1.0e-60);
+            }
             (i_f / i_r).min(1.0e12)
         }
     };
@@ -1022,7 +1044,9 @@ pub fn simulate(input: &Input) -> Output {
     let imax = p.era.imax_a * input.geom_scale.clamp(0.05, 100000.0);
     let pmax = (p.mat.tj_max - input.temp_c).max(5.0) / rth_eff(input, &p);
     // Forward bias on a diode does not stress its breakdown voltage.
-    let v_ratio = if device.is_diode_like() {
+    let v_ratio = if matches!(device, Device::Zener | Device::Tunnel) {
+        0.0 // built to conduct in reverse: only power and temperature limit them
+    } else if device.is_diode_like() {
         (-input.v_main).max(0.0) / p.vbr
     } else {
         input.v_main.abs() / p.vbr
@@ -1033,12 +1057,13 @@ pub fn simulate(input: &Input) -> Output {
     let em_ratio = j_a_cm2 / 1.0e6; // ~1 MA/cm2 metal electromigration onset
     let oxide_ratio = if matches!(device, Device::Mosfet | Device::Igbt) {
         // Eox vs ~10 MV/cm SiO2 breakdown.
-        (input.v_ctrl.abs() / (p.era.tox_nm * 1.0e-7)) / 1.0e7
+        (input.v_ctrl.abs() / (tox_nm(device, &p) * 1.0e-7)) / 1.0e7
     } else {
         0.0
     };
     let latch_ratio = match device {
-        Device::Scr => cur.alpha,
+        // Latching on a gate pulse is the job; doing it without one is not.
+        Device::Scr => if cur.i_ctrl > 1.0e-5 { 0.0 } else { cur.alpha },
         Device::Mosfet | Device::Igbt => {
             // Parasitic thyristor: dv/dt displacement + substrate current.
             (input.dvdt.max(0.0) / 500.0 + cur.i_main.abs() / (imax * 4.0)).min(2.0)

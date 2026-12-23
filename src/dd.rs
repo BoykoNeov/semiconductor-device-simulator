@@ -254,7 +254,7 @@ fn build_geom(input: &Input, p: &Params, nx: usize, ny: usize, t_k: f64) -> Geom
     let gate_offset = |na: f64, quantum: f64| {
         let phi_f = vt * (na / ni).ln();
         let q_dep = (2.0 * p.mat.eps_r * EPS0 * Q * na * 2.0 * phi_f).sqrt();
-        let cox = 3.9 * EPS0 / (p.era.tox_nm * 1.0e-7);
+        let cox = 3.9 * EPS0 / (crate::tox_nm(device, p) * 1.0e-7);
         phi_f + q_dep / cox + quantum - crate::vth_at(device, p, t_k)
     };
     let w_nm = [0.0, 0.0, 0.0, 0.0, 10.0, 7.0, 5.0][input.era.min(6)];
@@ -350,7 +350,7 @@ fn build_geom(input: &Input, p: &Params, nx: usize, ny: usize, t_k: f64) -> Geom
         device,
         qshift: vec![0.0; n],
         bgn: vec![0.0; n],
-        tox_cm: p.era.tox_nm * 1.0e-7,
+        tox_cm: crate::tox_nm(device, &p) * 1.0e-7,
         r_series: if device.is_diode_like() { p.rs } else { 0.0 },
     };
     let idx = |x: usize, y: usize| y * nx + x;

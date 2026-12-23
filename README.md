@@ -44,102 +44,53 @@ and why a SiC diode ignores 0.7 V.
 ```sh
 cargo build --release          # semi + semi-gui for your OS
 cargo test                     # physics tests + validation anchors
-./build-wasm.sh                # web/index.html (single-file browser app)
-build-windows.bat              # on Windows: semi.exe + semi-gui.exe
+./build-wasm.sh                # web/index.html and index.html (single-file browser app)
 ```
 
 No external crates: after installing Rust once, everything builds offline.
 
-## 2-D drift-diffusion layer (v0.2)
+## The interface
 
-Under the compact models sits a steady-state 2-D solver (`src/dd.rs`):
-coupled Poisson + electron/hole continuity on a 48×24 grid (surface-stretched
-rows for MOS/IGBT so the oxide interval is era-scale), Scharfetter–Gummel
-exponential fitting, Gummel iteration with bias ramping, direct banded
-linear solves, SRH recombination, photogeneration, velocity saturation and
-Chynoweth impact ionisation. Geometry templates for all 10 devices
-(lateral BJT/JFET/IGBT/SCR, MOS with gate oxide, Schottky barrier contact).
-The UI heatmaps ψ, log n, log p, |E| and log |J| with current-flow arrows,
-integrates terminal currents across interior control planes, and compares
-them with the compact model. CLI: `semi dd --device mosfet --era 5 --v 1 --vc 1`.
-Transient DD (v0.4): backward-Euler continuity + displacement current;
-turn-on/turn-off buttons run diode reverse recovery, BJT storage, MOS
-gate charge and IGBT tail on the grid, with snapshot scrubbing of the
-carrier maps. CLI: `semi dd-transient --device diode --era 3 --v 0.75 --v1 -5`.
-Carrier animation is profile-driven: dot density/brightness follow
-log n / log p (accumulation zones, emptied depletion region with fixed
-ion signs), speed follows local field and current share. Device/era
-defaults are audited safe operating points (no device starts destroyed).
-Circuit mode (v0.5): half-wave and bridge rectifiers with filter cap
-(Vavg, ripple, efficiency), CMOS inverter VTC (PMOS = mirrored NMOS
-model), common-emitter and common-source amplifiers with auto-sized
-bias resistors and measured gain — node equations by Newton iteration
-over the compact device currents. CLI: `semi circuit --kind bridge
---device diode --era 3 --amp 10 --cfilt 0.001`. Carrier profiles use
-majority = doping level, minority = ni^2/majority with injection tail,
-depletion zone emptied toward ni. Mixed-mode transient (v0.6): series
-load/base/gate resistors with KCL-solved terminal voltages
-(`semi dd-transient --rmain 1000 --rctrl 10000`). Electrothermal DD
-(v0.7): temperature field tab, Tj avg/max in stats, Joule heating
-normalized to terminal power + package Rth, Tj feedback re-solve.
-Logic circuits (v0.8): 5-stage ring oscillator (capacitive nodes,
-period/stage delay/power; 147 kHz 1970s CMOS -> 48 GHz FinFET) and
-2-input NAND VTC (series NMOS mid-node solved). Real-part overlays
-(v0.9): 1N4148 / 2N2222A / IRF540 datasheet typical points on the I-V
-chart with model/datasheet current ratio and area-scale hint.
-SPICE + Monte Carlo (v0.10): .model extraction per device/era
-(diode/BJT/MOSFET/JFET), copy/download .lib; seeded Monte Carlo
-(200 runs, doping/geometry/temperature variation) with current
-percentiles, leakage p95, safe fraction, log-current histogram.
-CLI: semi spice / semi mc. Real-part presets (v0.11): one-click
-1N4148 (geom x4), 2N2222 (x13), IRF540 (x40000) calibrated so model
-curve lands on datasheet points; geometry scale now log slider to 1e5. SRAM cell (v0.12): butterfly
-curves, SNM by largest-inscribed-square grid search, write margin
-vs PMOS keeper (0.5x). Quantum + nonlocal (v0.13): confinement shift
-dE=h^2/(8m*W^2) near gate for era>=4 MOS/IGBT (FinFET 40 meV, GAA
-79 meV), nonlocal BTBT with WKB path-averaged field over Lt=Eg/qE.
-SRAM read disturb (v0.14): access/pull-down divider Vread vs cell
-ratio beta=0.5..3 sweep, read SNM approx hold SNM - Vread(1.5).
-DRAM (v0.15): 1T1C charge sharing Cs25fF/Cbl250fF, sense-amp latch
-transient, refresh estimate from access leakage. UI regroup (v0.16):
-six labelled section groups + hover/hold help titles on controls.
-Sense-amp offset MC (v0.17): Pelgrom sigma by era, seeded n=2000,
-read-fail fraction vs analytic Phi(-dV/sigma). Flash (v0.18):
-floating-gate FN program/erase, self-limiting window, retention.
-Endurance (v0.19): logarithmic window closure + SILC retention
-degradation vs P/E cycles. DD BGN+TAT (v0.20): Slotboom bandgap
-narrowing via ni_eff and Kane B; Hurkx-flavoured trap-assisted
-tunnelling generation in reverse bias. Scenario save/load +
-share link (v0.21): state in URL hash / JSON file. Guided tour
-(v0.22): six-section walkthrough with scroll + highlight.
-Latch-up (v0.23): CMOS parasitic PNPN trigger vs injection,
-well resistance by era, Vhold clamp. Switching+SOA (v0.24):
-double-pulse Eon/Eoff by era (Si IGBT tail -> SiC -> GaN),
-SOA peak/margin. Ageing/noise/ESD/thermal (v0.25): NBTI/HCI
-dVth(t), thermal+shot+1/f noise, HBM clamp pulse, Foster Zth(t).
-DVFS/SQ/SET/Josephson (v0.26): energy-delay optimum, Shockley-
-Queisser limit, Coulomb staircase, Shapiro steps.
-RRAM/Hall/thermoelectric/MEMS (v0.27): pinched hysteresis,
-Hall voltage, ZT optimum, resonator Q. Desktop GUI serves the same panel via
-/api/spice (v0.10.1; before that the panel silently did nothing in
-semi-gui.exe because it only called the embedded-WASM exports). Four-layer profiles
-(v0.6.1): SCR drawn/profiled as P-N-P-N and IGBT as P+ collector /
-N- drift / P body / N+ emitter (gate over the P body, on-state drift
-plasma = conductivity modulation); blocking SCR injects nothing.
-Typical solve 0.1–0.7 s native. DD tests (`tests/dd.rs`) pin equilibrium,
-rectification >10⁴, MOS on/off >100 and DD/compact agreement within 5×
-(FinFET era: 89 µA vs 113 µA), BJT gain, JFET pinch-off, grid refinement.
+Six views share one device, era and bias, set in the left column:
 
-## Model honesty
+- **Device**: animated cross-section, bands, carriers and field, I–V curve
+  with the operating point, and the switching pulse.
+- **2-D solver**: potential, electrons, holes, field, current and temperature
+  solved on a grid, plus a switching run you can step through.
+- **Circuits**: 24 circuits and small physics experiments.
+- **Stress and lifetime**: how close each failure limit is, and the typical life.
+- **Eras**: seven generations of the same device side by side.
+- **SPICE and variation**: a `.model` card and 200 Monte Carlo samples.
 
-Analytic/compact-model physics (see `docs/PHYSICS.md`): depletion
-approximation, Shockley two-diode model, thermionic emission,
-Ebers–Moll-flavour BJT with emitter ballasting, square-law + subthreshold
-MOSFET with velocity saturation and DIBL, two-transistor SCR,
-electrothermal iteration, empirical failure-stress ratios. Validation
-anchors (built-in potential, depletion width, 59.6 mV/decade, gm = Ic/Vt,
-LED wavelength from Eg, SiC breakdown, tunnel peak/valley…) are pinned in
-`validate()` and the test suite — run `semi validate`. It teaches mechanisms and orders of magnitude; the 2-D solver is TCAD-flavoured
-but with simplified geometry, local Kane BTBT, no gate tunnelling,
-quantum confinement or self-heating in the DD layer, and representative
-slice widths — not a datasheet.
+Every chart has a hover readout and a table. The page address holds the whole
+state, so a copied link reopens the same view. Solving runs in a background
+worker, so the page stays responsive.
+
+## Command line
+
+```sh
+semi sim --device mosfet --era 5 --v 1 --vc 1
+semi dd --device mosfet --era 5 --v 1 --vc 1             # 2-D solver
+semi dd-transient --device diode --v 0.75 --v1 -5 --rmain 1000
+semi circuit --kind bridge --amp 10 --cfilt 1e-3
+semi spice --device mosfet --era 5
+semi mc --device mosfet --era 5 --v 1 --vc 1
+semi validate
+```
+
+`semi help` lists every device, circuit and option. Devices and circuits can
+be named or numbered; an unknown name is an error.
+
+## How far to trust it
+
+It teaches mechanisms and orders of magnitude. It is not TCAD and not a
+datasheet. Era values and stress limits are representative, not measured.
+
+- `semi validate` compares 16 results with textbook values.
+- The compact model and the 2-D solver are separate calculations. MOSFET and
+  JFET currents normally agree within a factor of a few. A diode driven hard
+  carries about ten times more in the 2-D solver, whose regions are short.
+- The 2-D BJT, IGBT and thyristor are thin slices: compare shapes, not amperes.
+  The 2-D thyristor does not latch.
+
+The equations and their limits are in [docs/PHYSICS.md](docs/PHYSICS.md).

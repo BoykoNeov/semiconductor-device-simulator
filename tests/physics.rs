@@ -159,3 +159,65 @@ fn everything_finite_across_space() {
         }
     }
 }
+
+/// Output curves must rise steadily: a dip is a false negative resistance and
+/// a step is two model branches that do not meet.
+#[test]
+fn transistor_output_curves_are_smooth_and_monotonic() {
+    for (device, vc) in [
+        (5, [0.3, 0.3, 0.75, 0.75, 0.8, 0.8, 0.8]),
+        (6, [20.0, 14.0, 10.0, 5.0, 3.3, 1.0, 0.9]),
+        (7, [-1.0; 7]),
+        (8, [10.0; 7]),
+    ] {
+        for era in 0..7 {
+            let o = simulate(&Input { device, era, v_main: 1.0, v_ctrl: vc[era], ..Default::default() });
+            for k in 2..o.iv_i.len() {
+                let (a, b, c) = (o.iv_i[k - 2], o.iv_i[k - 1], o.iv_i[k]);
+                assert!(c >= b * 0.999, "device {device} era {era}: current falls at {} V", o.iv_v[k]);
+                if o.iv_v[k] > 0.3 * o.vbr && o.iv_v[k] < 0.7 * o.vbr {
+                    assert!((c - 2.0 * b + a).abs() < 0.05 * c, "device {device} era {era}: step at {} V", o.iv_v[k]);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn no_bias_means_no_current() {
+    for device in 0..10 {
+        for era in 0..7 {
+            let on = [0.0, 0.0, 0.0, 0.0, 0.0, 0.7, 5.0, 0.0, 10.0, 30.0][device];
+            let o = simulate(&Input { device, era, v_main: 0.0, v_ctrl: on, ..Default::default() });
+            // A transistor's control junction may leak a little into the output.
+            let floor = 1.0e-15 + if device >= 5 { 2.0 * o.ctrl_current.abs() } else { 0.0 };
+            assert!(o.current.abs() <= floor, "device {device} era {era}: {} A at 0 V", o.current);
+        }
+    }
+}
+
+#[test]
+fn thyristor_latches_on_gate_current_and_breaks_over_near_vbr() {
+    let run = |v: f64, ig: f64| simulate(&Input { device: 9, era: 3, v_main: v, v_ctrl: ig, ..Default::default() });
+    assert!(run(20.0, 0.0).current < 1.0e-5);
+    assert!(run(20.0, 20.0).current > 1.0);
+    assert!(run(0.97 * run(1.0, 0.0).vbr, 0.0).current > 1.0);
+}
+
+#[test]
+fn zener_may_regulate_but_a_rectifier_may_not_break_down() {
+    let zener = simulate(&Input { device: 2, era: 3, v_main: -5.62, ..Default::default() });
+    assert!(zener.current < -1.0e-3 && zener.verdict == 0);
+    let diode = simulate(&Input { device: 0, era: 3, v_main: -57.0, ..Default::default() });
+    assert!(diode.verdict >= 2);
+}
+
+#[test]
+fn mosfet_off_current_has_a_junction_floor() {
+    let off = |era, temp_c| simulate(&Input { device: 6, era, v_main: 2.0, v_ctrl: 0.0, temp_c, ..Default::default() }).current;
+    // 10 um process: about a picoampere, set by generation and not by the gate.
+    assert!((1.0e-14..1.0e-11).contains(&off(3, 25.0)));
+    let ratio = off(3, 85.0) / off(3, 25.0);
+    assert!((20.0..100.0).contains(&ratio), "generation follows ni: {ratio}");
+    assert!(off(0, 25.0) < 2.0e-6);
+}

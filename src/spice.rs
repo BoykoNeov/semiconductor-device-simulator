@@ -1,7 +1,7 @@
 //! SPICE .model export (parameters extracted from the compact model at
 //! 25 C) and Monte Carlo process variation (seeded, reproducible).
 
-use crate::{params, simulate, vth_at, Device, Input, JFET_VP};
+use crate::{params, simulate, tox_nm, vth_at, Device, Input, JFET_VP};
 
 const VT: f64 = 0.025_85;
 
@@ -46,14 +46,14 @@ pub fn spice_model(device: usize, era: usize) -> String {
             let w = 2.0 * l;
             let overlap = o.capacitance_pf * 0.5e-12 / w; // F per metre of width
             let note = if device == 8 {
-                "* IGBT: gate-controlled part only. The collector junction offset (~0.7 V)\n* and the bipolar turn-off tail are not in a MOS model.\n"
+                "* IGBT: gate-controlled part only. The collector junction offset (0.7 V in Si)\n* and the bipolar turn-off tail are not in a MOS model.\n"
             } else {
                 ""
             };
             format!(
                 "{}.model {} NMOS(LEVEL=1 VTO={:.3} KP={:.3e} LAMBDA={:.4} RD={:.3} RS={:.3} CGSO={:.3e} CGDO={:.3e} TOX={:.3e})\n* Use with: M1 d g s b {} L={:.3e} W={:.3e}\n{}",
                 head, name, vth, kp, lambda, prm.rs / 2.0, prm.rs / 2.0,
-                overlap, overlap, prm.era.tox_nm * 1.0e-9, name, l, w, note
+                overlap, overlap, tox_nm(Device::from_id(device), &prm) * 1.0e-9, name, l, w, note
             )
         }
         7 => {
@@ -113,7 +113,9 @@ pub struct McOutput {
     pub leak_p50: f64,
     pub leak_p95: f64,
     pub frac_safe: f64,
-    pub hist_log_i: Vec<f64>, // counts, log10|I| bins -12..1 step 0.5
+    pub hist_lo: f64,         // log10|I| at the left edge of the first bin
+    pub hist_step: f64,       // bin width in decades
+    pub hist_log_i: Vec<f64>, // counts per bin, spanning the whole sample
 }
 
 struct Rng(u64);
@@ -140,7 +142,6 @@ pub fn monte_carlo(device: usize, era: usize, v: f64, vc: f64, seed: u64) -> McO
     let mut rng = Rng(seed.max(1));
     let (mut currents, mut leaks) = (vec![], vec![]);
     let mut safe = 0usize;
-    let mut hist = vec![0.0; 26];
     for _ in 0..n {
         let inp = Input {
             device,
@@ -158,15 +159,20 @@ pub fn monte_carlo(device: usize, era: usize, v: f64, vc: f64, seed: u64) -> McO
         if o.verdict == 0 {
             safe += 1;
         }
-        let li = o.current.abs().max(1.0e-15).log10();
-        let bin = ((li + 12.0) / 0.5).floor().clamp(0.0, 25.0) as usize;
-        hist[bin] += 1.0;
     }
     let pct = |xs: &Vec<f64>, q: f64| {
         let mut s = xs.clone();
         s.sort_by(|a, b| a.partial_cmp(b).unwrap());
         s[((s.len() - 1) as f64 * q) as usize]
     };
+    let logs: Vec<f64> = currents.iter().map(|i| i.abs().max(1.0e-30).log10()).collect();
+    let lo = logs.iter().cloned().fold(f64::MAX, f64::min);
+    let hi = logs.iter().cloned().fold(f64::MIN, f64::max);
+    let mut hist = vec![0.0; 24];
+    let step = ((hi - lo) / hist.len() as f64).max(1.0e-4);
+    for x in &logs {
+        hist[(((x - lo) / step) as usize).min(23)] += 1.0;
+    }
     let mean = currents.iter().sum::<f64>() / n as f64;
     let var = currents.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n as f64;
     McOutput {
@@ -179,6 +185,8 @@ pub fn monte_carlo(device: usize, era: usize, v: f64, vc: f64, seed: u64) -> McO
         leak_p50: pct(&leaks, 0.50),
         leak_p95: pct(&leaks, 0.95),
         frac_safe: safe as f64 / n as f64,
+        hist_lo: lo,
+        hist_step: step,
         hist_log_i: hist,
     }
 }
@@ -186,7 +194,7 @@ pub fn monte_carlo(device: usize, era: usize, v: f64, vc: f64, seed: u64) -> McO
 pub fn flatten_mc(o: &McOutput) -> Vec<f64> {
     let mut v = vec![
         o.n as f64, o.i_mean, o.i_std, o.i_p5, o.i_p50, o.i_p95,
-        o.leak_p50, o.leak_p95, o.frac_safe,
+        o.leak_p50, o.leak_p95, o.frac_safe, o.hist_lo, o.hist_step,
     ];
     v.extend_from_slice(&o.hist_log_i);
     v
