@@ -1,7 +1,7 @@
 //! SPICE .model export (parameters extracted from the compact model at
 //! 25 C) and Monte Carlo process variation (seeded, reproducible).
 
-use crate::{params, simulate, Input};
+use crate::{params, simulate, vth_at, Device, Input, JFET_VP};
 
 const VT: f64 = 0.025_85;
 
@@ -18,7 +18,6 @@ fn probe(device: usize, era: usize, v: f64, vc: f64) -> crate::Output {
 pub fn spice_model(device: usize, era: usize) -> String {
     let inp = Input { device, era, ..Default::default() };
     let prm = params(&inp);
-    let n = prm.era.ideality;
     let name = format!("SEMI_D{}_E{}", device, era);
     let head = format!(
         "* Semiconductor simulator export, device {} era {} (25 C)\n* Teaching compact model, not a foundry model.\n",
@@ -27,49 +26,79 @@ pub fn spice_model(device: usize, era: usize) -> String {
     match device {
         5 => {
             let o = probe(device, era, 5.0, 0.75);
-            let is = (o.current.abs() / (0.75 / VT).exp()).max(1.0e-18);
+            let is = o.current.abs() / (0.75 / VT).exp();
             format!(
-                "{}.model {} NPN(IS={:.3e} BF={:.1} VAF=60 IKF={:.3} ISE={:.3e} NE=1.5 RB=10 RC={:.2} CJE={:.3e} CJC={:.3e} TF={:.3e} VJE=0.75)\n",
-                head, name, is, o.gain.max(5.0), prm.era.imax_a,
+                "{}.model {} NPN(IS={:.3e} BF={:.1} VAF={:.0} IKF=0.05 ISE={:.3e} NE=1.5 RB=10 RC={:.2} CJE={:.3e} CJC={:.3e} TF={:.3e} VJE=0.75)\n",
+                head, name, is, o.gain.max(5.0), 60.0 * prm.era.vbr_mult,
                 is * 100.0, prm.rs, o.capacitance_pf * 0.6e-12,
                 o.capacitance_pf * 0.4e-12,
                 1.0 / (2.0 * std::f64::consts::PI * o.ft_ghz.max(0.01) * 1.0e9)
             )
         }
         6 | 8 => {
-            let vth = prm.era.vth;
+            // Level 1: Id = KP/2 * W/L * Vov^2. Extracted at Vov = 1 V with
+            // the simulator's W/L = 2, so KP is simply that current.
+            let vth = vth_at(Device::from_id(device), &prm, 298.15);
             let o = probe(device, era, (vth + 1.0).max(1.0), vth + 1.0);
-            let kp = (2.0 * o.current.abs()).max(1.0e-9);
-            let lambda = if o.current.abs() > 0.0 {
-                (o.gds_ms * 1.0e-3 / o.current.abs()).clamp(0.0, 1.0)
-            } else { 0.02 };
+            let kp = o.current.abs().max(1.0e-9);
+            let lambda = (o.gds_ms * 1.0e-3 / kp).clamp(0.0, 1.0);
+            let l = (prm.era.feature_um * 1.0e-6).max(5.0e-9);
+            let w = 2.0 * l;
+            let overlap = o.capacitance_pf * 0.5e-12 / w; // F per metre of width
+            let note = if device == 8 {
+                "* IGBT: gate-controlled part only. The collector junction offset (~0.7 V)\n* and the bipolar turn-off tail are not in a MOS model.\n"
+            } else {
+                ""
+            };
             format!(
-                "{}.model {} NMOS(LEVEL=1 VTO={:.3} KP={:.3e} LAMBDA={:.4} RD={:.3} RS={:.3} CGSO={:.3e} CGDO={:.3e} TOX={:.3e})\n* KP assumes W/L=1 at model geometry; scale KP by width for power parts.\n",
+                "{}.model {} NMOS(LEVEL=1 VTO={:.3} KP={:.3e} LAMBDA={:.4} RD={:.3} RS={:.3} CGSO={:.3e} CGDO={:.3e} TOX={:.3e})\n* Use with: M1 d g s b {} L={:.3e} W={:.3e}\n{}",
                 head, name, vth, kp, lambda, prm.rs / 2.0, prm.rs / 2.0,
-                o.capacitance_pf * 0.5e-12, o.capacitance_pf * 0.5e-12,
-                prm.era.tox_nm * 1.0e-9
+                overlap, overlap, prm.era.tox_nm * 1.0e-9, name, l, w, note
             )
         }
         7 => {
             let o = probe(device, era, 5.0, 0.0);
             format!(
                 "{}.model {} NJF(VTO={:.2} BETA={:.3e} LAMBDA=0.01 RD={:.1} RS={:.1} CGS={:.3e} CGD={:.3e})\n",
-                head, name, -2.0, o.current.abs() / 4.0, prm.rs, prm.rs,
+                head, name, JFET_VP, o.current.abs() / (JFET_VP * JFET_VP), prm.rs, prm.rs,
                 o.capacitance_pf * 0.5e-12, o.capacitance_pf * 0.5e-12
             )
         }
         _ => {
+            let (is, n) = diode_fit(device, era, prm.rs);
             let o = probe(device, era, 0.6, 0.0);
-            let is = (o.current.abs() / (0.6 / (n * VT)).exp()).max(1.0e-18);
             let bv = if device == 2 { prm.vz } else { prm.vbr };
+            let note = if device == 4 {
+                "* Tunnel diode: this is the thermal branch only. A .model D card cannot\n* express the Esaki peak and valley; use a behavioural source for those.\n"
+            } else {
+                ""
+            };
             format!(
-                "{}.model {} D(IS={:.3e} N={:.2} RS={:.3} BV={:.1} IBV={:.3e} CJO={:.3e} TT={:.3e} EG={:.2})\n",
+                "{}.model {} D(IS={:.3e} N={:.3} RS={:.3} BV={:.1} IBV={:.3e} CJO={:.3e} TT={:.3e} EG={:.2})\n{}",
                 head, name, is, n, prm.rs, bv,
                 o.leakage_a.max(1.0e-12), o.capacitance_pf * 1.0e-12,
-                o.storage_ns * 1.0e-9, o.eg_ev
+                o.storage_ns * 1.0e-9, o.eg_ev, note
             )
         }
     }
+}
+
+/// IS and N from two points on the simulated forward curve, one decade
+/// apart around 1 mA (chosen by current, so wide-gap diodes are fitted
+/// where they conduct rather than at a fixed 0.6 V).
+fn diode_fit(device: usize, era: usize, rs: f64) -> (f64, f64) {
+    let voltage_at = |target: f64| {
+        let (mut lo, mut hi) = (if device == 4 { 0.5 } else { 0.0 }, 6.0);
+        for _ in 0..50 {
+            let mid = 0.5 * (lo + hi);
+            if probe(device, era, mid, 0.0).current > target { hi = mid } else { lo = mid }
+        }
+        0.5 * (lo + hi) - target * rs
+    };
+    let (i1, i2) = (0.3e-3, 3.0e-3);
+    let (v1, v2) = (voltage_at(i1), voltage_at(i2));
+    let n = ((v2 - v1) / (VT * 10f64.ln())).clamp(1.0, 5.0);
+    (i1 / (v1 / (n * VT)).exp(), n)
 }
 
 // ---------------- Monte Carlo ----------------

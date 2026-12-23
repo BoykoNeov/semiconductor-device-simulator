@@ -8,6 +8,18 @@
 
 use semiconductor::{simulate, solve_circuit, solve_dd, solve_dd_transient_ext, validate, CircuitParams, Device, Input};
 
+/// Circuit names in `kind` order (see src/circuit.rs).
+const CIRCUITS: [&str; 24] = [
+    "rectifier", "bridge", "inverter", "ce", "cs", "ring", "nand", "sram", "dram", "flash",
+    "latchup", "switching", "ageing", "noise", "esd", "thermal", "dvfs", "sq", "set",
+    "josephson", "rram", "hall", "thermo", "mems",
+];
+
+fn fail(message: &str) -> ! {
+    eprintln!("error: {message}");
+    std::process::exit(2);
+}
+
 fn device_id(name: &str) -> usize {
     match name.to_ascii_lowercase().as_str() {
         "diode" | "pn" | "pn-diode" => 0,
@@ -20,7 +32,10 @@ fn device_id(name: &str) -> usize {
         "jfet" => 7,
         "igbt" => 8,
         "scr" | "thyristor" => 9,
-        other => other.parse().unwrap_or(0),
+        other => match other.parse() {
+            Ok(id) if id < 10 => id,
+            _ => fail(&format!("unknown device '{name}' (try: semi list)")),
+        },
     }
 }
 
@@ -174,16 +189,25 @@ fn main() {
             };
             let kind_name = args.windows(2).find(|w| w[0] == "--kind")
                 .map(|w| w[1].as_str()).unwrap_or("rectifier");
-            let kind = match kind_name {
-                "bridge" => 1, "inverter" => 2, "ce" => 3, "cs" => 4, "ring" => 5, "nand" => 6, "sram" => 7, "dram" => 8, "flash" => 9, "latchup" => 10, "switching" => 11, "ageing" => 12, "noise" => 13, "esd" => 14, "thermal" => 15, "dvfs" => 16, "sq" => 17, "set" => 18, "josephson" => 19, "rram" => 20, "hall" => 21, "thermo" => 22, "mems" => 23, _ => 0,
-            };
+            let kind = kind_name
+                .parse()
+                .ok()
+                .filter(|k| *k < CIRCUITS.len())
+                .or_else(|| CIRCUITS.iter().position(|c| *c == kind_name))
+                .unwrap_or_else(|| fail(&format!("unknown circuit '{kind_name}' (one of: {})", CIRCUITS.join(" "))));
             let o = solve_circuit(&CircuitParams {
                 kind, device: inp.device, era: inp.era,
                 amp: get("--amp", 10.0), freq: get("--freq", 50.0),
                 r_load: get("--rload", 1000.0), c_filt: get("--cfilt", 0.0),
                 temp_c: inp.temp_c,
             });
-            println!("circuit {kind_name}: device {} era {}", Device::from_id(inp.device).name(), inp.era);
+            println!("circuit {}: device {} era {}", CIRCUITS[kind], Device::from_id(inp.device).name(), inp.era);
+            if kind > 4 {
+                println!("  statistics (meaning per circuit: src/circuit.rs)");
+                println!("  v_avg {:.4e}  v_ripple {:.4e}  gain {:.4e}  p_load {:.4e}\n  p_supply {:.4e}  efficiency {:.4e}  vth_inv {:.4e}  r_eff {:.4e}",
+                    o.v_avg, o.v_ripple, o.gain, o.p_load_w, o.p_supply_w, o.efficiency, o.vth_inv, o.r_eff);
+                return;
+            }
             println!("  Vavg {:.3} V  ripple/Vpp {:.3} V  gain {:.2}  Pload {:.4} W  eff {:.1}%  Vth/bias {:.3} V",
                 o.v_avg, o.v_ripple, o.gain, o.p_load_w, o.efficiency * 100.0, o.vth_inv);
         }
@@ -204,6 +228,9 @@ fn main() {
             println!("  MTTF {:.3e} h  degradation {:.2} %", o.mttf_h, o.degradation_pct);
         }
         _ => {
+            if !matches!(cmd, "help" | "--help" | "-h") {
+                eprintln!("error: unknown command '{cmd}'\n");
+            }
             println!("semi — semiconductor device simulator (Rust core)\n");
             println!("  semi list");
             println!("  semi sim --device mosfet --era 5 --v 1.0 --vc 1.2 --temp 85");
@@ -211,7 +238,13 @@ fn main() {
             println!("  semi eras --device bjt --v 5 --vc 0.75");
             println!("  semi validate");
             println!("  semi dd --device mosfet --era 5 --v 1 --vc 1   (2-D drift-diffusion)");
-            println!("\nDevices: diode schottky zener led tunnel bjt mosfet jfet igbt scr");
+            println!("  semi dd-transient --device diode --v 0.75 --v1 -5 --rmain 1000   (switching, CSV)");
+            println!("  semi circuit --kind bridge --amp 10 --freq 50 --rload 1000 --cfilt 1e-3");
+            println!("  semi spice --device mosfet --era 5   (.model card)");
+            println!("  semi mc --device mosfet --era 5 --v 1 --vc 1   (process variation)");
+            println!("\nOptions: --temp C  --doping dex  --geom scale  --light suns  --hours h  --esd kV  --dvdt V/us");
+            println!("Circuits: {}", CIRCUITS.join(" "));
+            println!("Devices: diode schottky zener led tunnel bjt mosfet jfet igbt scr");
         }
     }
 }

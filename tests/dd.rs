@@ -85,7 +85,14 @@ fn btbt_tunnel_peak_valley_and_zener() {
     // Zener reverse BTBT generation far exceeds plain diode reverse.
     let zen = solve_dd(&inp(2, 3, -6.2, 0.0));
     let dio = solve_dd(&inp(0, 3, -5.0, 0.0));
-    assert!(zen.btbt_current > 1.0e-5, "zener BTBT {}", zen.btbt_current);
+    assert!(zen.btbt_current > 1.0e-9 && zen.btbt_current > 1.0e3 * dio.btbt_current,
+        "zener BTBT {}", zen.btbt_current);
+    // Above ~5 V silicon breaks down by avalanche, not by tunnelling: the
+    // current runs away between 6 V and 8 V with little BTBT in it.
+    let broken = solve_dd(&inp(2, 3, -8.0, 0.0));
+    assert!(broken.i_main < -1.0e4 * zen.i_main.abs().min(1.0e-5) && broken.converged,
+        "breakdown {} vs {}", broken.i_main, zen.i_main);
+    assert!(broken.btbt_current < 0.01 * broken.i_main.abs());
     assert!(dio.btbt_current < 1.0e-9, "diode BTBT {}", dio.btbt_current);
 }
 
@@ -133,10 +140,10 @@ fn transient_external_circuit_limits_current() {
 
 #[test]
 fn electrothermal_self_heating() {
-    // FinFET at Vgs=Vds=1: ~124 uW in a 22 nm slice -> several K rise,
+    // FinFET at Vgs=Vds=1: ~140 uW with silicon's real conductivity -> a K or two,
     // mobility feedback reduces current vs isothermal solve.
     let hot = solve_dd(&inp(6, 5, 1.0, 1.0));
-    assert!(hot.tj_avg_c > 28.0 && hot.tj_avg_c < 60.0, "Tj {}", hot.tj_avg_c);
+    assert!(hot.tj_avg_c > 25.5 && hot.tj_avg_c < 60.0, "Tj {}", hot.tj_avg_c);
     assert!(hot.tj_max_c >= hot.tj_avg_c);
     assert!(hot.temp_c.iter().all(|t| t.is_finite() && *t >= 24.0));
     // Large-area diode at mA: negligible rise.
@@ -170,4 +177,53 @@ fn bgn_and_tat_present() {
     assert!(tun.bgn_max_ev > 0.05, "tunnel BGN {}", tun.bgn_max_ev);
     let fwd = solve_dd(&inp(0, 0.75));
     assert!(fwd.tat_current < rev.tat_current, "TAT reverse-only");
+}
+
+#[test]
+fn equilibrium_carries_no_current() {
+    // Detailed balance: with every terminal grounded nothing may flow.
+    for (d, e) in [(0, 3), (0, 6), (1, 3), (2, 3), (3, 4), (4, 3), (5, 3), (6, 3), (6, 5), (7, 3), (8, 4), (9, 3)] {
+        let o = solve_dd(&inp(d, e, 0.0, 0.0));
+        assert!(o.i_main.abs() < 1.0e-9, "device {d} era {e}: {} A at 0 V", o.i_main);
+        assert!(o.converged, "device {d} era {e}");
+    }
+}
+
+#[test]
+fn blocking_devices_block_and_converge() {
+    for (d, e, v) in [(8, 4, 60.0), (9, 3, 20.0), (6, 5, 1.0), (7, 3, 5.0), (0, 5, -100.0)] {
+        let vc = if d == 7 { -4.0 } else { 0.0 };
+        let o = solve_dd(&inp(d, e, v, vc));
+        assert!(o.converged && o.i_main.abs() < 1.0e-6, "device {d}: {} A", o.i_main);
+    }
+}
+
+#[test]
+fn esaki_curve_has_a_peak_a_valley_and_a_diffusion_rise() {
+    let i = |v: f64| {
+        let o = solve_dd(&inp(4, 3, v, 0.0));
+        assert!(o.converged, "tunnel diode at {v} V");
+        o.i_main
+    };
+    let (rev, peak, valley, fwd) = (i(-0.1), i(0.05), i(0.35), i(0.9));
+    assert!(rev < -peak, "no blocking direction: {rev}");
+    assert!(peak > 1.0e-4 && valley >= 0.0 && peak > 100.0 * valley, "peak {peak} valley {valley}");
+    assert!(fwd > peak, "forward {fwd}");
+}
+
+#[test]
+fn compact_and_dd_agree_in_order_of_magnitude() {
+    for (d, e, v, vc) in [(1, 3, 0.4, 0.0), (3, 4, 2.9, 0.0), (6, 3, 5.0, 3.5), (6, 4, 3.3, 2.5), (7, 3, 5.0, 0.0), (7, 3, 5.0, -1.0)] {
+        let i = inp(d, e, v, vc);
+        let (dd, compact) = (solve_dd(&i).i_main, simulate(&i).current);
+        assert!((0.3..3.0).contains(&(dd / compact)), "device {d} era {e}: DD {dd} compact {compact}");
+    }
+}
+
+#[test]
+fn mesh_coordinates_match_the_domain() {
+    let o = solve_dd(&inp(0, 3, 0.5, 0.0));
+    assert_eq!((o.x_um.len(), o.y_um.len()), (o.nx, o.ny));
+    assert!((o.x_um[o.nx - 1] - o.width_um).abs() < 1.0e-9 * o.width_um);
+    assert!(o.x_um.windows(2).all(|w| w[1] > w[0]));
 }

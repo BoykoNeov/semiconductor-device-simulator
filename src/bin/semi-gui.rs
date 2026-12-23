@@ -153,9 +153,7 @@ fn main() {
     if !no_open {
         open_browser(&url);
     }
-    for stream in listener.incoming() {
-        if let Ok(s) = stream {
-            std::thread::spawn(move || handle(s));
-        }
+    for s in listener.incoming().flatten() {
+        std::thread::spawn(move || handle(s));
     }
 }

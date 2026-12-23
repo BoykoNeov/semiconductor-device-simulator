@@ -27,7 +27,7 @@ pub use dd::{
 };
 
 pub const N_PROFILE: usize = 96;
-pub const N_IV: usize = 81;
+pub const N_IV: usize = 161;
 pub const N_TRAN: usize = 96;
 pub const N_HEADER: usize = 64;
 
@@ -195,6 +195,7 @@ pub struct Output {
     pub subthreshold_mv_dec: f64,
     pub early_or_lambda: f64,
     pub holding_a: f64,
+    pub tran_window_ns: f64, // real time spanned by tran_t = 0..1
     // 1-D internal profiles, x in [-1, 1]
     pub x: Vec<f64>,
     pub phi: Vec<f64>,        // electrostatic potential, V
@@ -228,21 +229,22 @@ pub struct Material {
     pub tj_max: f64,    // degC, practical junction limit
     pub nc300: f64,     // conduction-band effective DOS, cm^-3 at 300 K
     pub nv300: f64,     // valence-band effective DOS, cm^-3 at 300 K
+    pub k_th: f64,      // thermal conductivity, W/(cm K) at 300 K
 }
 
-pub const SI: Material = Material { name: "Silicon", eg300: 1.12, d_eg_dt: -2.7e-4, ni300: 1.0e10, eps_r: 11.7, mu_n: 1350.0, mu_p: 480.0, vsat: 1.0e7, ecrit: 3.0e5, tj_max: 150.0, nc300: 2.800e+19, nv300: 1.040e+19 };
-pub const GE: Material = Material { name: "Germanium", eg300: 0.66, d_eg_dt: -3.9e-4, ni300: 2.4e13, eps_r: 16.0, mu_n: 3900.0, mu_p: 1900.0, vsat: 6.0e6, ecrit: 1.0e5, tj_max: 85.0, nc300: 1.040e+19, nv300: 6.000e+18 };
-pub const GAAS: Material = Material { name: "GaAs", eg300: 1.42, d_eg_dt: -4.5e-4, ni300: 1.8e6, eps_r: 12.9, mu_n: 8500.0, mu_p: 400.0, vsat: 1.0e7, ecrit: 4.0e5, tj_max: 150.0, nc300: 4.700e+17, nv300: 7.000e+18 };
-pub const SIC: Material = Material { name: "4H-SiC", eg300: 3.26, d_eg_dt: -3.0e-4, ni300: 8.0e-9, eps_r: 9.7, mu_n: 900.0, mu_p: 115.0, vsat: 2.0e7, ecrit: 2.5e6, tj_max: 175.0, nc300: 1.700e+19, nv300: 2.500e+19 };
-pub const GAN: Material = Material { name: "GaN", eg300: 3.40, d_eg_dt: -6.0e-4, ni300: 1.0e-10, eps_r: 9.5, mu_n: 1200.0, mu_p: 30.0, vsat: 2.5e7, ecrit: 3.3e6, tj_max: 175.0, nc300: 2.300e+18, nv300: 1.800e+19 };
-pub const SELENIUM: Material = Material { name: "Selenium", eg300: 1.74, d_eg_dt: -2.0e-4, ni300: 1.0e8, eps_r: 6.0, mu_n: 10.0, mu_p: 10.0, vsat: 1.0e6, ecrit: 1.0e5, tj_max: 75.0, nc300: 1.000e+19, nv300: 1.000e+19 };
-pub const GALENA: Material = Material { name: "Galena (PbS)", eg300: 0.41, d_eg_dt: 4.0e-4, ni300: 1.0e15, eps_r: 17.0, mu_n: 600.0, mu_p: 600.0, vsat: 1.0e6, ecrit: 5.0e4, tj_max: 60.0, nc300: 2.000e+18, nv300: 2.000e+18 };
-pub const GAASP: Material = Material { name: "GaAsP", eg300: 1.90, d_eg_dt: -4.0e-4, ni300: 1.0e4, eps_r: 11.0, mu_n: 500.0, mu_p: 100.0, vsat: 8.0e6, ecrit: 4.0e5, tj_max: 125.0, nc300: 8.000e+17, nv300: 1.000e+19 };
-pub const GAP: Material = Material { name: "GaP", eg300: 2.26, d_eg_dt: -4.5e-4, ni300: 10.0, eps_r: 11.0, mu_n: 300.0, mu_p: 100.0, vsat: 8.0e6, ecrit: 5.0e5, tj_max: 125.0, nc300: 1.700e+19, nv300: 1.500e+19 };
-pub const ALGAINP: Material = Material { name: "AlGaInP", eg300: 2.0, d_eg_dt: -4.0e-4, ni300: 1.0e3, eps_r: 11.0, mu_n: 500.0, mu_p: 100.0, vsat: 8.0e6, ecrit: 5.0e5, tj_max: 125.0, nc300: 8.000e+17, nv300: 1.000e+19 };
-pub const INGAN: Material = Material { name: "InGaN", eg300: 2.75, d_eg_dt: -5.0e-4, ni300: 1.0e-2, eps_r: 9.5, mu_n: 300.0, mu_p: 10.0, vsat: 2.0e7, ecrit: 3.0e6, tj_max: 125.0, nc300: 2.000e+18, nv300: 2.000e+19 };
-pub const SIGE: Material = Material { name: "SiGe HBT", eg300: 1.0, d_eg_dt: -2.7e-4, ni300: 1.0e11, eps_r: 12.0, mu_n: 1800.0, mu_p: 600.0, vsat: 1.0e7, ecrit: 3.0e5, tj_max: 125.0, nc300: 2.800e+19, nv300: 1.040e+19 };
-pub const MOS2: Material = Material { name: "MoS2 (2D)", eg300: 1.80, d_eg_dt: -4.0e-4, ni300: 1.0e5, eps_r: 7.0, mu_n: 50.0, mu_p: 20.0, vsat: 5.0e6, ecrit: 1.0e6, tj_max: 125.0, nc300: 1.000e+18, nv300: 1.000e+18 };
+pub const SI: Material = Material { name: "Silicon", eg300: 1.12, d_eg_dt: -2.7e-4, ni300: 1.0e10, eps_r: 11.7, mu_n: 1350.0, mu_p: 480.0, vsat: 1.0e7, ecrit: 3.0e5, tj_max: 150.0, nc300: 2.800e+19, nv300: 1.040e+19, k_th: 1.48 };
+pub const GE: Material = Material { name: "Germanium", eg300: 0.66, d_eg_dt: -3.9e-4, ni300: 2.4e13, eps_r: 16.0, mu_n: 3900.0, mu_p: 1900.0, vsat: 6.0e6, ecrit: 1.0e5, tj_max: 85.0, nc300: 1.040e+19, nv300: 6.000e+18, k_th: 0.6 };
+pub const GAAS: Material = Material { name: "GaAs", eg300: 1.42, d_eg_dt: -4.5e-4, ni300: 1.8e6, eps_r: 12.9, mu_n: 8500.0, mu_p: 400.0, vsat: 1.0e7, ecrit: 4.0e5, tj_max: 150.0, nc300: 4.700e+17, nv300: 7.000e+18, k_th: 0.46 };
+pub const SIC: Material = Material { name: "4H-SiC", eg300: 3.26, d_eg_dt: -3.0e-4, ni300: 8.0e-9, eps_r: 9.7, mu_n: 900.0, mu_p: 115.0, vsat: 2.0e7, ecrit: 2.5e6, tj_max: 175.0, nc300: 1.700e+19, nv300: 2.500e+19, k_th: 3.7 };
+pub const GAN: Material = Material { name: "GaN", eg300: 3.40, d_eg_dt: -6.0e-4, ni300: 1.0e-10, eps_r: 9.5, mu_n: 1200.0, mu_p: 30.0, vsat: 2.5e7, ecrit: 3.3e6, tj_max: 175.0, nc300: 2.300e+18, nv300: 1.800e+19, k_th: 1.3 };
+pub const SELENIUM: Material = Material { name: "Selenium", eg300: 1.74, d_eg_dt: -2.0e-4, ni300: 2.4e4, eps_r: 6.0, mu_n: 10.0, mu_p: 10.0, vsat: 1.0e6, ecrit: 1.0e5, tj_max: 75.0, nc300: 1.000e+19, nv300: 1.000e+19, k_th: 0.005 };
+pub const GALENA: Material = Material { name: "Galena (PbS)", eg300: 0.41, d_eg_dt: 4.0e-4, ni300: 1.0e15, eps_r: 17.0, mu_n: 600.0, mu_p: 600.0, vsat: 1.0e6, ecrit: 5.0e4, tj_max: 60.0, nc300: 2.000e+18, nv300: 2.000e+18, k_th: 0.025 };
+pub const GAASP: Material = Material { name: "GaAsP", eg300: 1.90, d_eg_dt: -4.0e-4, ni300: 3.1e2, eps_r: 11.0, mu_n: 500.0, mu_p: 100.0, vsat: 8.0e6, ecrit: 4.0e5, tj_max: 125.0, nc300: 8.000e+17, nv300: 1.000e+19, k_th: 0.15 };
+pub const GAP: Material = Material { name: "GaP", eg300: 2.26, d_eg_dt: -4.5e-4, ni300: 1.7, eps_r: 11.0, mu_n: 300.0, mu_p: 100.0, vsat: 8.0e6, ecrit: 5.0e5, tj_max: 125.0, nc300: 1.700e+19, nv300: 1.500e+19, k_th: 1.1 };
+pub const ALGAINP: Material = Material { name: "AlGaInP", eg300: 2.0, d_eg_dt: -4.0e-4, ni300: 45.0, eps_r: 11.0, mu_n: 500.0, mu_p: 100.0, vsat: 8.0e6, ecrit: 5.0e5, tj_max: 125.0, nc300: 8.000e+17, nv300: 1.000e+19, k_th: 0.1 };
+pub const INGAN: Material = Material { name: "InGaN", eg300: 2.75, d_eg_dt: -5.0e-4, ni300: 5.0e-5, eps_r: 9.5, mu_n: 300.0, mu_p: 10.0, vsat: 2.0e7, ecrit: 3.0e6, tj_max: 125.0, nc300: 2.000e+18, nv300: 2.000e+19, k_th: 0.5 };
+pub const SIGE: Material = Material { name: "SiGe HBT", eg300: 1.0, d_eg_dt: -2.7e-4, ni300: 1.0e11, eps_r: 12.0, mu_n: 1800.0, mu_p: 600.0, vsat: 1.0e7, ecrit: 3.0e5, tj_max: 125.0, nc300: 2.800e+19, nv300: 1.040e+19, k_th: 0.6 };
+pub const MOS2: Material = Material { name: "MoS2 (2D)", eg300: 1.80, d_eg_dt: -4.0e-4, ni300: 7.7e2, eps_r: 7.0, mu_n: 50.0, mu_p: 20.0, vsat: 5.0e6, ecrit: 1.0e6, tj_max: 125.0, nc300: 1.000e+18, nv300: 1.000e+18, k_th: 0.35 };
 
 impl Material {
     pub fn eg(&self, t_k: f64) -> f64 {
@@ -255,10 +257,13 @@ impl Material {
         self.nv300 * (t_k / 300.0).powf(1.5)
     }
     pub fn ni(&self, t_k: f64) -> f64 {
-        // ni(T) anchored at 300 K: T^3/2 prefactor + Boltzmann gap term.
-        let eg = self.eg(t_k);
-        let arg = -eg / (2.0 * K_B / Q) * (1.0 / t_k - 1.0 / 300.0);
-        self.ni300 * (t_k / 300.0).powf(1.5) * arg.clamp(-80.0, 80.0).exp()
+        // ni(T) anchored at 300 K: T^3/2 prefactor + Boltzmann gap term
+        // exp(-Eg(T)/2kT + Eg(300)/2k300). The gap must be evaluated at
+        // each end's own temperature, otherwise the dEg/dT contribution is
+        // lost and hot ni (hence leakage) comes out low.
+        let two_k = 2.0 * K_B / Q;
+        let arg = self.eg300 / (two_k * 300.0) - self.eg(t_k) / (two_k * t_k);
+        self.ni300 * (t_k / 300.0).powf(1.5) * arg.clamp(-120.0, 120.0).exp()
     }
     pub fn mobility_n(&self, t_k: f64, doping: f64) -> f64 {
         // Lattice scattering ~T^-3/2, impurity scattering roll-off with doping.
@@ -323,12 +328,12 @@ pub fn material_for(device: Device, era: usize) -> Material {
         },
         Device::Bjt => match e {
             0 | 1 => GE,
-            2 | 3 | 4 => SI,
+            2..=4 => SI,
             _ => SIGE,
         },
         Device::Igbt | Device::Scr => match e {
             0 | 1 => GE,
-            2 | 3 | 4 | 5 => SI,
+            2..=5 => SI,
             _ => SIC,
         },
         Device::Mosfet | Device::Jfet => match e {
@@ -358,8 +363,8 @@ pub fn params(input: &Input) -> Params {
     let mat = material_for(device, input.era);
     let dscale = 10f64.powf(input.doping_scale.clamp(-1.5, 1.5)) * era.doping_mult;
     let (na0, nd0) = match device {
-        Device::Tunnel => (5.0e19, 5.0e19), // degenerate: Fermi levels in bands
-        Device::Zener => (2.0e18, 2.0e17),  // heavy doping -> tunnelling
+        Device::Tunnel => (1.0e20, 1.0e20), // degenerate: Fermi levels in bands
+        Device::Zener => (5.0e18, 5.0e17),  // heavy doping -> tunnelling
         Device::LedSolar => (1.0e17, 1.0e16),
         Device::Bjt => (5.0e17, 2.0e16), // base / collector-ish
         Device::Mosfet | Device::Jfet => (1.0e16, 1.0e20), // body / S-D
@@ -418,6 +423,102 @@ pub fn params(input: &Input) -> Params {
     }
 }
 
+/// Junction-to-ambient thermal resistance (K/W), package Rth scaled with
+/// die size. One definition for the compact and drift-diffusion layers.
+pub fn rth_eff(input: &Input, p: &Params) -> f64 {
+    p.era.rth_k_w / input.geom_scale.clamp(0.2, 10000.0).sqrt()
+}
+
+/// MOS / IGBT threshold voltage at temperature (about -0.8 mV/K).
+pub fn vth_at(device: Device, p: &Params, t_k: f64) -> f64 {
+    let v0 = if device == Device::Igbt { p.era.vth.max(3.5) } else { p.era.vth };
+    v0 - 0.8e-3 * (t_k - 298.15)
+}
+
+/// Bias across the junction that holds the device's depletion region
+/// (forward positive): the junction itself for diodes, base-collector for
+/// the BJT, body-drain for the MOSFET, gate-drain for the JFET and the
+/// blocking centre junction for IGBT / SCR.
+pub fn junction_bias(input: &Input, regime: usize) -> f64 {
+    let (v, vc) = (input.v_main, input.v_ctrl);
+    match Device::from_id(input.device) {
+        Device::Bjt => vc.min(0.8) - v,
+        Device::Mosfet => -v.max(0.0),
+        Device::Jfet => vc - v,
+        Device::Igbt => -v.max(0.0),
+        Device::Scr => if regime == 5 { 0.0 } else { -v.max(0.0) },
+        _ => v,
+    }
+}
+
+/// Photocurrent density (A/cm^2) of an ideal absorber of gap `eg` under one
+/// sun: 5778 K blackbody normalised to 100 mW/cm^2, one pair per photon
+/// above the gap (39 mA/cm^2 for silicon).
+pub fn sun_photocurrent(eg: f64) -> f64 {
+    let kt_sun = K_B / Q * 5778.0;
+    let x = eg / kt_sun;
+    // Integral of x^2/(e^x - 1) from x to infinity, as a series.
+    let flux: f64 = (1..=12)
+        .map(|k| {
+            let k = k as f64;
+            (-k * x).exp() * (x * x / k + 2.0 * x / (k * k) + 2.0 / (k * k * k))
+        })
+        .sum();
+    0.1 / kt_sun * flux / (std::f64::consts::PI.powi(4) / 15.0)
+}
+
+/// JFET pinch-off voltage.
+pub const JFET_VP: f64 = -3.0;
+const MOS_N: f64 = 1.25; // subthreshold / body-effect factor
+
+struct MosBias {
+    qf: f64,  // normalised source inversion charge
+    qr: f64,  // normalised drain inversion charge
+    vp: f64,  // pinch-off voltage (= Vdsat in strong inversion)
+    cox: f64, // F/cm^2
+    l_cm: f64,
+    w_cm: f64,
+    id: f64, // A, before channel-length modulation
+}
+
+/// EKV charge-sheet MOSFET: one expression from weak to strong inversion,
+/// I = 2 n k Vt^2 (qf^2 - qr^2), with Sodini velocity saturation using
+/// Ec = 2 vsat / mu. Tends to W Cox Vov vsat for short channels.
+fn mos_bias(input: &Input, p: &Params, t_k: f64, vgs: f64, vds: f64) -> MosBias {
+    let vt = thermal_voltage(t_k);
+    let cox = 3.9 * EPS0 / (p.era.tox_nm * 1.0e-7);
+    let l_cm = (p.era.feature_um * 1.0e-4).max(5.0e-7);
+    let w_cm = 2.0 * l_cm * input.geom_scale.clamp(0.05, 100000.0);
+    let mu = p.mat.mobility_n(t_k, 1.0e17);
+    let k = mu * cox * w_cm / l_cm; // A/V^2
+    // DIBL: drain lowers the source barrier in short channels.
+    let dibl = (0.004 / (p.era.feature_um + 0.02)).min(0.15);
+    let vp = (vgs - vth_at(Device::Mosfet, p, t_k) + dibl * vds) / MOS_N;
+    let q_of = |v: f64| {
+        let a = (vp - v) / (2.0 * vt);
+        if a > 40.0 { a } else { a.exp().ln_1p() }
+    };
+    let (qf, qr) = (q_of(0.0), q_of(vds));
+    let ec_l = 2.0 * p.mat.vsat / mu * l_cm;
+    let id = 2.0 * MOS_N * k * vt * vt * (qf * qf - qr * qr)
+        / (1.0 + 2.0 * vt * (qf - qr) / ec_l);
+    MosBias { qf, qr, vp, cox, l_cm, w_cm, id }
+}
+
+/// Drain current; antisymmetric in Vds (source and drain swap roles), so
+/// circuit solvers can overshoot a rail without hitting a dead zone.
+fn mos_id(input: &Input, p: &Params, t_k: f64, vgs: f64, vds: f64) -> f64 {
+    if vds < 0.0 {
+        return -mos_id(input, p, t_k, vgs - vds, -vds);
+    }
+    let lambda = 0.02 / p.era.feature_um.max(0.01).powf(0.35);
+    let mut id = mos_bias(input, p, t_k, vgs, vds).id * (1.0 + lambda * vds);
+    if vds > 0.6 * p.vbr {
+        id *= avalanche(vds, p.vbr).min(100.0);
+    }
+    id
+}
+
 pub fn thermal_voltage(t_k: f64) -> f64 {
     K_B * t_k / Q
 }
@@ -430,12 +531,30 @@ pub fn v_bi(p: &Params, t_k: f64) -> f64 {
 
 /// Depletion width (cm) and peak field (V/cm) at junction bias v (forward +).
 pub fn depletion(p: &Params, t_k: f64, v: f64) -> (f64, f64) {
-    let vbi = v_bi(p, t_k);
-    let vtot = (vbi - v).max(0.01);
-    let eps = p.mat.eps_r * EPS0;
-    let w = (2.0 * eps * vtot / Q * (1.0 / p.na + 1.0 / p.nd)).sqrt();
-    let emax = 2.0 * vtot / w;
-    (w, emax)
+    abrupt_depletion(p.mat.eps_r, v_bi(p, t_k), v, 1.0 / p.na + 1.0 / p.nd)
+}
+
+fn abrupt_depletion(eps_r: f64, vbi: f64, v: f64, inv_n: f64) -> (f64, f64) {
+    // Forward bias narrows the layer; keep 5 % of Vbi so it never vanishes
+    // (beyond that the applied voltage drops across series resistance).
+    let vtot = (vbi - v).max(0.05 * vbi).max(0.01);
+    let w = (2.0 * eps_r * EPS0 * vtot / Q * inv_n).sqrt();
+    (w, 2.0 * vtot / w)
+}
+
+/// Depletion for any device family; a Schottky contact is one-sided with
+/// Vbi = barrier - Vt ln(Nc/Nd).
+fn device_depletion(device: Device, p: &Params, t_k: f64, v: f64) -> (f64, f64) {
+    if device == Device::Schottky {
+        let vbi = schottky_vbi(p, t_k);
+        abrupt_depletion(p.mat.eps_r, vbi, v, 1.0 / p.nd)
+    } else {
+        depletion(p, t_k, v)
+    }
+}
+
+pub fn schottky_vbi(p: &Params, t_k: f64) -> f64 {
+    (p.barrier_ev - thermal_voltage(t_k) * (p.mat.nc(t_k) / p.nd).ln()).max(0.05)
 }
 
 /// Saturation current of a PN junction (Shockley, long-base).
@@ -513,18 +632,18 @@ pub fn currents(input: &Input, p: &Params, t_k: f64) -> Currents {
             let (w, _) = depletion(p, t_k, v.min(0.0));
             let i_gen = Q * p.area_cm2 * ni * w / 2.0e-6 * p.era.leakage_mult; // tau_g ~ 2 us
             let i_photo = if device == Device::LedSolar {
-                // ~40 mA/cm2 at 1 sun for a good cell, scaled by area/era quality.
-                input.light.clamp(0.0, 2.0) * 0.040 * p.area_cm2
+                // Photons above the gap only: 39 mA/cm2 for Si, ~2 for InGaN.
+                input.light.clamp(0.0, 2.0) * sun_photocurrent(p.mat.eg(t_k)) * p.area_cm2
                     * (2.0 - p.era.ideality).clamp(0.2, 1.1)
             } else {
                 0.0
             };
             out.photocurrent = i_photo;
-            out.leakage = is + i_gen;
             let vz = p.vz;
             let vbr = p.vbr;
             let is_rec = 1.0e-9 * (p.area_cm2 / 3.0e-4) * p.era.leakage_mult
                 * (ni / 1.0e10).min(1.0e4);
+            out.leakage = is + is_rec + i_gen;
             let f = |vj: f64| -> f64 {
                 // Two-diode model: diffusion (n~1) + depletion recombination (n~2).
                 let mut i = is * (((vj / (n * vt)).clamp(-80.0, 160.0)).exp() - 1.0)
@@ -536,7 +655,7 @@ pub fn currents(input: &Input, p: &Params, t_k: f64) -> Currents {
                         // current is then set by series/external resistance.
                         let excess = -vj - vbr;
                         let r_lim = vbr / (10.0 * p.era.imax_a); // filament + external limiting
-                        i -= 1.0e-4 * ((excess / (0.01 * vbr)).clamp(0.0, 12.0)).exp()
+                        i -= 1.0e-4 * ((excess / (0.01 * vbr)).clamp(0.0, 12.0)).exp_m1()
                             + excess / r_lim;
                     }
                     if device == Device::Zener {
@@ -552,7 +671,8 @@ pub fn currents(input: &Input, p: &Params, t_k: f64) -> Currents {
                     if vj > 0.0 {
                         i += ip * (vj / vp) * (1.0 - vj / vp).clamp(-30.0, 1.0).exp();
                     } else {
-                        i -= ip * 3.0 * ((-vj / 0.05).clamp(0.0, 20.0)).exp().min(1.0e4) * 0.01
+                        // exp - 1, so the current is exactly zero at V = 0.
+                        i -= ip * 0.03 * ((-vj / 0.05).clamp(0.0, 9.2)).exp_m1()
                             + ip * (-vj / vp);
                     }
                 }
@@ -638,7 +758,7 @@ pub fn currents(input: &Input, p: &Params, t_k: f64) -> Currents {
             out.alpha = beta / (beta + 1.0);
             out.regime = if v > 0.92 * p.vbr {
                 3
-            } else if vc < 0.45 {
+            } else if vc < 0.4 * p.mat.eg300 {
                 0
             } else if v < 0.3 {
                 2
@@ -647,82 +767,53 @@ pub fn currents(input: &Input, p: &Params, t_k: f64) -> Currents {
             };
         }
         Device::Mosfet => {
-            let tox_cm = p.era.tox_nm * 1.0e-7;
-            let cox = 3.9 * EPS0 / tox_cm; // F/cm2
-            let l_cm = (p.era.feature_um * 1.0e-4).max(5.0e-7);
-            let w_cm = 2.0 * l_cm * input.geom_scale.clamp(0.05, 100000.0);
-            let mu = p.mat.mobility_n(t_k, 1.0e17);
-            let k = mu * cox * w_cm / l_cm; // A/V2
-            let n_sub = 1.25;
-            // Square-law strong inversion + exponential subthreshold
-            // (slope = n * 59.6 mV/decade at 300 K), joined near Vth.
-            let vov_raw = vc - p.era.vth;
-            let vov = vov_raw.max(0.0);
-            let lambda = 0.02 / (p.era.feature_um.max(0.01)).powf(0.35);
-            // Velocity saturation caps the effective transconductance.
-            let ecrit_l = p.mat.ecrit * l_cm;
-            let k_eff = k / (1.0 + vov / ecrit_l.max(0.05));
-            let vds_eff = if vov > 1.0e-9 { vov * (v.max(0.0) / vov).tanh() } else { 0.0 };
-            let id_strong = k_eff * (vov * vds_eff - 0.5 * vds_eff * vds_eff);
-            let id_sub = k * (n_sub * vt).powi(2)
-                * ((vov_raw / (n_sub * vt)).clamp(-60.0, 2.0)).exp()
-                * (1.0 - (-v.max(0.0) / vt).exp());
-            let mut id = id_strong + id_sub;
-            // DIBL: drain lowers the barrier in short channels.
-            let dibl = (0.004 / (p.era.feature_um + 0.02)).min(0.15); // Vth shift per volt of Vds
-            id *= (dibl * v.max(0.0) / (n_sub * vt)).clamp(0.0, 12.0).exp().min(1.0e3)
-                .powf(if vov_raw < 0.0 { 1.0 } else { 0.15 });
-            // Velocity-saturation ceiling: Id <= W * Cox * Vov * vsat.
-            let id_vsat = w_cm * cox * vov.max(n_sub * vt) * p.mat.vsat;
-            if id_vsat > 0.0 && vov_raw > 0.0 {
-                id = id_vsat * (id / id_vsat).tanh();
-            }
-            id *= 1.0 + lambda * v.max(0.0); // channel-length modulation
-            if v > 0.6 * p.vbr {
-                id *= avalanche(v, p.vbr).min(100.0);
-            }
+            let vov = vc - vth_at(device, p, t_k);
+            let id = mos_id(input, p, t_k, vc, v.max(0.0));
             // Gate tunnelling leakage (thin-oxide eras).
             let ig = p.area_cm2 * 0.02 * (-p.era.tox_nm * 1.4).exp()
                 * (vc.abs() / 1.0).powi(2) * vc.signum();
             out.i_main = clamp_i(id);
             out.i_ctrl = clamp_i(ig);
             // Off-state leakage at Vgs = 0 (what the era table compares).
-            out.leakage = k * (n_sub * vt).powi(2) * 0.5
-                * ((-p.era.vth / (n_sub * vt)).clamp(-60.0, 0.0)).exp();
-            out.alpha = (vov / (vov + vt)).clamp(0.0, 1.0); // inversion strength
+            out.leakage = mos_id(input, p, t_k, 0.0, v.max(0.05));
+            out.alpha = (vov / (vov + vt)).clamp(0.0, 1.0) * f64::from(vov > 0.0); // inversion strength
             out.regime = if v > 0.92 * p.vbr {
                 3
-            } else if vov_raw < -0.05 {
+            } else if vov < -0.05 {
                 4
-            } else if v < vov {
+            } else if v < vov.max(0.0) / MOS_N {
                 8
             } else {
                 1
             };
         }
         Device::Jfet => {
-            let vp = -3.0; // pinch-off voltage
+            let vp = JFET_VP;
             let idss = 8.0e-3 * input.geom_scale.clamp(0.05, 100000.0) * p.era.speed_mult.max(0.05);
             let x = (1.0 - vc / vp).clamp(0.0, 1.3);
             let vds_sat = (vc - vp).max(0.01);
             let shape = (v.max(0.0) / vds_sat).tanh();
-            let mut id = idss * x * x * shape * (1.0 + 0.01 * v.max(0.0));
+            let mobility = (298.15 / t_k).powf(1.5); // lattice scattering
+            let mut id = idss * mobility * x * x * shape * (1.0 + 0.01 * v.max(0.0));
             if v > 0.6 * p.vbr {
                 id *= avalanche(v, p.vbr).min(100.0);
             }
             out.i_main = clamp_i(id);
-            out.i_ctrl = -diode_is(p, t_k) * ((-vc / vt).clamp(-40.0, 40.0)).exp().min(1.0e3);
+            // Gate junction: -Is in reverse, exponential once forward biased.
+            out.i_ctrl = clamp_i(diode_is(p, t_k) * (vc / vt).clamp(-40.0, 40.0).exp_m1());
             out.leakage = diode_is(p, t_k);
             out.alpha = x;
             out.regime = if v > 0.92 * p.vbr { 3 } else if vc <= vp { 0 } else if v < vds_sat { 8 } else { 1 };
         }
         Device::Igbt => {
-            let vth = p.era.vth.max(3.5);
+            let vth = vth_at(device, p, t_k);
             let vov = (vc - vth).max(0.0);
             let k = 0.06 * input.geom_scale.clamp(0.05, 100000.0) * p.era.speed_mult.max(0.05);
             // Conductivity-modulated drift region: low Vce(sat) knee.
             let knee = 1.6 + 4.0 / (1.0 + vov);
-            let mut ic = k * vov.powf(1.6) * (v.max(0.0) / knee).tanh();
+            // The P+ collector junction must turn on first: ~0.7 V offset.
+            let v_drift = 0.05 * ((v.max(0.0) - 0.7) / 0.05).min(600.0).exp().ln_1p();
+            let mut ic = k * vov.powf(1.6) * (v_drift / knee).tanh();
             if v > 0.6 * p.vbr {
                 ic *= avalanche(v, p.vbr).min(100.0);
             }
@@ -730,7 +821,7 @@ pub fn currents(input: &Input, p: &Params, t_k: f64) -> Currents {
             out.i_ctrl = 0.0; // insulated gate (charge only, see transient)
             out.leakage = (diode_is(p, t_k) * 1.0e3 * p.era.leakage_mult).min(0.01 * p.era.imax_a);
             out.alpha = (vov / (vov + 2.0)).clamp(0.0, 1.0);
-            out.regime = if v > 0.92 * p.vbr { 3 } else if vov <= 0.0 { 9 } else if v < knee { 2 } else { 1 };
+            out.regime = if v > 0.92 * p.vbr { 3 } else if vov <= 0.0 { 9 } else if v < knee + 0.7 { 2 } else { 1 };
         }
         Device::Scr => {
             // Two-transistor regenerative model: I = (I_leak*M + Ig*alpha2)
@@ -759,6 +850,9 @@ pub fn currents(input: &Input, p: &Params, t_k: f64) -> Currents {
     out
 }
 
+/// Electrothermal iteration cap: a device pinned here has run away.
+const T_RUNAWAY: f64 = 700.0;
+
 fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
@@ -780,8 +874,7 @@ pub fn simulate(input: &Input) -> Output {
     for _ in 0..24 {
         let power = (input.v_main * cur.i_main).abs()
             + (input.v_ctrl * cur.i_ctrl).abs().min(10.0);
-        let tj = t_amb + power * p.era.rth_k_w / input.geom_scale.clamp(0.2, 10000.0).sqrt();
-        let tj = tj.min(700.0);
+        let tj = (t_amb + power * rth_eff(input, &p)).min(T_RUNAWAY);
         if (tj - t_eff).abs() < 0.05 {
             t_eff = tj;
             break;
@@ -809,9 +902,12 @@ pub fn simulate(input: &Input) -> Output {
     let gds = deriv(0.01, 0.0).abs();
     let gm = if device.is_diode_like() { gds } else { deriv(0.0, 0.005).abs() };
 
-    let (w_dep, emax) = depletion(&p, t_eff, input.v_main.min(0.0));
+    let v_junction = junction_bias(input, cur.regime);
+    let (w_dep, emax) = device_depletion(device, &p, t_eff, v_junction);
     let eps = p.mat.eps_r * EPS0;
-    let c_junction_pf = eps * p.area_cm2 / w_dep * 1.0e12;
+    // Junction capacitance; SPICE-style limit at half Vbi in forward bias.
+    let (w_cap, _) = device_depletion(device, &p, t_eff, v_junction.min(0.5 * v_bi(&p, t_eff)));
+    let c_junction_pf = eps * p.area_cm2 / w_cap * 1.0e12;
     let capacitance_pf = match device {
         Device::Mosfet | Device::Igbt => {
             let tox_cm = p.era.tox_nm * 1.0e-7;
@@ -861,14 +957,21 @@ pub fn simulate(input: &Input) -> Output {
         if cur.i_main > 0.0 {
             // LED: external quantum efficiency peaks then droops at high J.
             let j = cur.i_main / p.area_cm2;
-            let eqe = 0.55 * (2.0 - p.era.ideality).clamp(0.1, 1.0)
+            // Indirect gaps recombine mostly without light.
+            let radiative = match p.mat.name {
+                "Silicon" => 1.0e-4,
+                "GaP" => 0.05,
+                _ => 1.0,
+            };
+            let eqe = 0.55 * radiative * (2.0 - p.era.ideality).clamp(0.1, 1.0)
                 / (1.0 + (j / 50.0).powi(2)).sqrt();
             let p_opt = eqe * cur.i_main * eg; // photons/s * h*nu, in W
             (p_opt * 1.0e3, if power > 0.0 { 100.0 * p_opt / power } else { 0.0 })
         } else if input.light > 0.0 {
             // Solar: electrical power out vs 100 mW/cm2 * area in.
             let p_in = input.light * 0.1 * p.area_cm2;
-            (0.0, if p_in > 0.0 { 100.0 * power / p_in } else { 0.0 })
+            // Only the V > 0, I < 0 quadrant delivers power.
+            (0.0, if p_in > 0.0 { (-100.0 * input.v_main * cur.i_main / p_in).max(0.0) } else { 0.0 })
         } else {
             (0.0, 0.0)
         }
@@ -884,7 +987,23 @@ pub fn simulate(input: &Input) -> Output {
         _ => capacitance_pf * input.v_main.abs().max(0.5)
             + cur.i_main.abs() * 20.0e-9 / p.era.speed_mult.max(0.01) * 1.0e12,
     };
-    let tau_ns = (capacitance_pf * 1.0e-12 / gm.max(1.0e-9) * 1.0e9)
+    // Switching speed is set by the on-state drive, so a device that is
+    // currently off is timed with its gate / base driven on.
+    let gm_drive = if matches!(device, Device::Mosfet | Device::Igbt | Device::Bjt | Device::Jfet) {
+        let mut on = *input;
+        on.v_main = input.v_main.max(1.0);
+        on.v_ctrl = input.v_ctrl.max(match device {
+            Device::Bjt => 0.65 * p.mat.eg300,
+            Device::Jfet => 0.0,
+            _ => 1.8 * vth_at(device, &p, t_eff),
+        });
+        let mut hi = on;
+        hi.v_ctrl += 0.01;
+        ((currents(&hi, &p, t_eff).i_main - currents(&on, &p, t_eff).i_main) / 0.01).max(gm)
+    } else {
+        gm
+    };
+    let tau_ns = (capacitance_pf * 1.0e-12 / gm_drive.max(1.0e-6) * 1.0e9)
         .clamp(0.005, 1.0e6)
         / p.era.speed_mult.max(0.01).sqrt();
     let storage_ns = match device {
@@ -901,9 +1020,13 @@ pub fn simulate(input: &Input) -> Output {
 
     // ---- Failure mechanisms -------------------------------------------
     let imax = p.era.imax_a * input.geom_scale.clamp(0.05, 100000.0);
-    let pmax = (p.mat.tj_max - input.temp_c).max(5.0) * input.geom_scale.clamp(0.2, 10000.0).sqrt()
-        / p.era.rth_k_w;
-    let v_ratio = input.v_main.abs() / p.vbr;
+    let pmax = (p.mat.tj_max - input.temp_c).max(5.0) / rth_eff(input, &p);
+    // Forward bias on a diode does not stress its breakdown voltage.
+    let v_ratio = if device.is_diode_like() {
+        (-input.v_main).max(0.0) / p.vbr
+    } else {
+        input.v_main.abs() / p.vbr
+    };
     let tj_ratio = (tj_c - input.temp_c) / (p.mat.tj_max - input.temp_c).max(5.0);
     let soa_ratio = (power / pmax.max(1.0e-6)).max(cur.i_main.abs() / imax);
     let j_a_cm2 = cur.i_main.abs() / p.area_cm2;
@@ -926,9 +1049,16 @@ pub fn simulate(input: &Input) -> Output {
     let e_esd = 0.5 * 100.0e-12 * (input.esd_kv * 1.0e3).powi(2);
     let e_fail = 2.0e-4 * input.geom_scale.clamp(0.05, 100000.0) * (0.3 + p.era.speed_mult.min(3.0));
     let esd_ratio = e_esd / e_fail;
-    // Thermal runaway: Rth * dP/dT >= 1. Leakage roughly doubles / 10 K.
-    let dp_dt = power * (0.07 + if cur.i_main.abs() > 0.0 { cur.leakage / cur.i_main.abs() * 0.07 } else { 0.0 });
-    let runaway_ratio = p.era.rth_k_w / input.geom_scale.clamp(0.2, 10000.0).sqrt() * dp_dt;
+    // Thermal runaway: loop gain Rth * dP/dT >= 1, with dP/dT taken from
+    // the device equations. MOSFETs have a negative coefficient in strong
+    // inversion and are self-stabilising; leakage and Vbe-driven devices
+    // are not. A solution pinned at the iteration cap has already run away.
+    let power_at = |t: f64| (input.v_main * currents(input, &p, t).i_main).abs();
+    let runaway_ratio = if t_eff >= T_RUNAWAY - 1.0 && t_amb < T_RUNAWAY - 1.0 {
+        2.0
+    } else {
+        (rth_eff(input, &p) * (power_at(t_eff + 1.0) - power_at(t_eff - 1.0)) / 2.0).clamp(0.0, 2.0)
+    };
     // Hot-carrier stress peaks at high Vds with channel current flowing.
     let hci_ratio = if device == Device::Mosfet {
         (cur.i_main.abs() / imax) * (input.v_main.abs() / p.vbr).powi(3) * 4.0
@@ -989,9 +1119,9 @@ pub fn simulate(input: &Input) -> Output {
         power_w: power,
         tj_c,
         vbi_or_vth: match device {
-            Device::Mosfet | Device::Igbt => p.era.vth,
+            Device::Mosfet | Device::Igbt => vth_at(device, &p, t_eff),
             Device::Schottky => p.barrier_ev,
-            Device::Jfet => -3.0,
+            Device::Jfet => JFET_VP,
             _ => v_bi(&p, t_eff),
         },
         depletion_um: w_dep * 1.0e4,
@@ -1034,6 +1164,7 @@ pub fn simulate(input: &Input) -> Output {
         is_a: diode_is(&p, t_eff),
         ideality: p.era.ideality,
         temp_eff_k: t_eff,
+        tran_window_ns: 0.0,
         iv_vmin: 0.0,
         iv_vmax: 0.0,
         charge_pc,
@@ -1042,7 +1173,7 @@ pub fn simulate(input: &Input) -> Output {
         imax_a: imax,
         pmax_w: pmax,
         j_a_cm2,
-        subthreshold_mv_dec: 1.25 * vt * 1000.0 * std::f64::consts::LN_10,
+        subthreshold_mv_dec: MOS_N * vt * 1000.0 * std::f64::consts::LN_10,
         early_or_lambda: match device {
             Device::Bjt => 60.0 * p.era.vbr_mult,
             Device::Mosfet => 0.02 / p.era.feature_um.max(0.01).powf(0.35),
@@ -1054,276 +1185,399 @@ pub fn simulate(input: &Input) -> Output {
 
     build_profiles(input, &p, t_eff, &cur, &mut out);
     build_iv(input, &p, t_eff, &mut out);
-    build_transient(input, &p, &mut out);
+    build_transient(device, &mut out);
     out
 }
 
+/// One neutral region of the 1-D cut: extent on the normalised axis, signed
+/// net doping (donors positive) and the potential of its majority
+/// quasi-Fermi level.
+struct Region {
+    end: f64,
+    net: f64,
+    v: f64,
+}
+
+/// 1-D profiles. Junction devices are assembled from the depletion
+/// approximation: quasi-neutral regions joined by parabolic potential steps,
+/// majority quasi-Fermi levels flat up to the far depletion edge, minority
+/// carriers set by the law of the junction. n, p, bands and quasi-Fermi
+/// levels therefore all follow from one potential and stay mutually
+/// consistent (n p = ni^2 exp(split/Vt) everywhere).
 fn build_profiles(input: &Input, p: &Params, t_k: f64, cur: &Currents, out: &mut Output) {
     let device = Device::from_id(input.device);
     let vt = thermal_voltage(t_k);
-    let eg = p.mat.eg(t_k);
     let ni = p.mat.ni(t_k);
-    let v = input.v_main;
     let n = N_PROFILE;
     out.x = (0..n).map(|i| -1.0 + 2.0 * i as f64 / (n - 1) as f64).collect();
-    out.phi = vec![0.0; n];
-    out.ec = vec![0.0; n];
-    out.ev = vec![0.0; n];
-    out.efn = vec![0.0; n];
-    out.efp = vec![0.0; n];
-    out.logn = vec![0.0; n];
-    out.logp = vec![0.0; n];
-    out.efield = vec![0.0; n];
-    out.jn_frac = vec![0.5; n];
-    out.doping = vec![0.0; n];
+    for arr in [
+        &mut out.phi, &mut out.ec, &mut out.ev, &mut out.efn, &mut out.efp,
+        &mut out.logn, &mut out.logp, &mut out.efield, &mut out.jn_frac,
+        &mut out.doping,
+    ] {
+        *arr = vec![0.0; n];
+    }
+    // psi, ln n and ln p per point; bands follow at the end.
+    let mut ln_n = vec![0.0; n];
+    let mut ln_p = vec![0.0; n];
+    if matches!(device, Device::Mosfet | Device::Jfet) {
+        channel_profile(input, p, t_k, cur, out, &mut ln_n, &mut ln_p);
+    } else {
+        junction_profile(input, p, t_k, cur, out, &mut ln_n, &mut ln_p);
+    }
+    let ec_offset = vt * (p.mat.nc(t_k) / ni).ln();
+    let eg = p.mat.eg(t_k);
+    for i in 0..n {
+        out.ec[i] = ec_offset - out.phi[i];
+        out.ev[i] = out.ec[i] - eg;
+        out.efn[i] = vt * (ln_n[i] - ni.ln()) - out.phi[i];
+        out.efp[i] = -out.phi[i] - vt * (ln_p[i] - ni.ln());
+        out.logn[i] = (ln_n[i] / std::f64::consts::LN_10).clamp(0.0, 21.0);
+        out.logp[i] = (ln_p[i] / std::f64::consts::LN_10).clamp(0.0, 21.0);
+    }
+}
 
-    let vbi = v_bi(p, t_k);
-    // Visual depletion half-width on the normalised axis (log-scaled so the
-    // junction stays visible across doping/bias decades).
-    let (w_cm, emax) = depletion(p, t_k, v.min(0.0));
-    let w_vis = (0.08 + 0.10 * (w_cm * 1.0e4).max(1.0e-3).log10().max(-1.0)).clamp(0.04, 0.45);
-
-    // Region layout per device: signed log10 doping per region, plus
-    // junction positions. Four-layer devices (SCR: P-N-P-N, IGBT:
-    // P+ collector / N- drift / P body / N+ emitter) get a fourth region
-    // (d_far beyond j3); the rest set j3 off-axis.
-    let (d_left, d_mid, d_right, d_far, j1, j2, j3) = match device {
-        Device::Bjt => (p.nd.max(1.0e19).log10(), -p.na.log10(), p.nd.log10(), 0.0, -0.35, 0.35, 2.0),
-        Device::Scr => (-p.na.log10(), p.nd.max(1.0e16).log10(), -p.na.log10(), 19.0, -0.5, 0.0, 0.5),
-        Device::Mosfet | Device::Jfet => (p.nd.log10(), -p.na.log10(), p.nd.log10(), 0.0, -0.45, 0.45, 2.0),
-        Device::Igbt => (-p.na.max(1.0e18).log10(), p.nd.log10(), -p.na.log10(), 19.0, -0.5, 0.0, 0.5),
-        Device::Schottky => (0.0, p.nd.log10(), p.nd.log10(), 0.0, -0.55, 2.0, 2.0),
-        _ => (-p.na.log10(), p.nd.log10(), p.nd.log10(), 0.0, 0.0, 2.0, 2.0),
+fn junction_profile(
+    input: &Input, p: &Params, t_k: f64, cur: &Currents, out: &mut Output,
+    ln_n: &mut [f64], ln_p: &mut [f64],
+) {
+    let device = Device::from_id(input.device);
+    let vt = thermal_voltage(t_k);
+    let ni = p.mat.ni(t_k);
+    let v = input.v_main;
+    let vbi = |a: f64, b: f64| vt * (a.abs().ln() + b.abs().ln() - 2.0 * ni.ln());
+    // Forward bias beyond ~0.9 Vbi drops across series resistance, not
+    // the junction.
+    let fwd = |bias: f64, a: f64, b: f64| bias.min(0.9 * vbi(a, b));
+    let third = 1.0 / 3.0;
+    let regions: Vec<Region> = match device {
+        Device::Bjt => {
+            let ne = p.nd.max(1.0e19);
+            let vb = fwd(input.v_ctrl, ne, p.na);
+            let vc = v.max(vb - 0.9 * vbi(p.na, p.nd));
+            vec![
+                Region { end: -third, net: ne, v: 0.0 },
+                Region { end: third, net: -p.na, v: vb },
+                Region { end: 1.0, net: p.nd, v: vc },
+            ]
+        }
+        Device::Scr => {
+            let (nb, nk) = (p.nd.max(1.0e16), 1.0e19);
+            // Blocking: the centre junction takes all of Vak. Latched: all
+            // three junctions forward biased, bases flooded.
+            let (v_a, v_nb, v_pg) = if cur.regime == 5 {
+                let vg = 0.9 * vbi(p.na, nk);
+                let vn = vg - 0.8 * vbi(p.na, nb);
+                (vn + 0.9 * vbi(p.na, nb), vn, vg)
+            } else {
+                (v, v, 0.0)
+            };
+            vec![
+                Region { end: -0.5, net: -p.na, v: v_a },
+                Region { end: 0.0, net: nb, v: v_nb },
+                Region { end: 0.5, net: -p.na, v: v_pg },
+                Region { end: 1.0, net: nk, v: 0.0 },
+            ]
+        }
+        Device::Igbt => {
+            let pc = p.na.max(1.0e18);
+            let on = if cur.alpha > 0.0 { fwd(v.max(0.0), pc, p.nd) } else { 0.0 };
+            vec![
+                Region { end: -0.5, net: -pc, v: v.max(0.0) },
+                Region { end: 0.0, net: p.nd, v: v.max(0.0) - on },
+                Region { end: 0.5, net: -p.na, v: 0.0 },
+                Region { end: 1.0, net: 1.0e19, v: 0.0 },
+            ]
+        }
+        Device::Schottky => vec![
+            Region { end: 0.0, net: 0.0, v: v.min(0.9 * schottky_vbi(p, t_k)) },
+            Region { end: 1.0, net: p.nd, v: 0.0 },
+        ],
+        _ => vec![
+            Region { end: 0.0, net: -p.na, v: fwd(v, p.na, p.nd) },
+            Region { end: 1.0, net: p.nd, v: 0.0 },
+        ],
+    };
+    let psi_eq = |r: &Region| {
+        if r.net == 0.0 {
+            // Metal: potential that puts Ec one barrier height above EF.
+            r.v + vt * (p.mat.nc(t_k) / ni).ln() - p.barrier_ev
+        } else {
+            r.v + vt * (r.net / (2.0 * ni)).asinh()
+        }
     };
 
-    for i in 0..n {
+    struct Junction {
+        x: f64,
+        left: f64,  // depletion edges on the normalised axis
+        right: f64,
+        dpsi: f64,
+        emax: f64, // V/cm
+        bias: f64, // V_P - V_N, forward positive
+    }
+    let inv = |net: f64| if net == 0.0 { 0.0 } else { 1.0 / net.abs() };
+    let width_of = |i: usize| regions[i].end - if i == 0 { -1.0 } else { regions[i - 1].end };
+    let junctions: Vec<Junction> = (0..regions.len() - 1)
+        .map(|i| {
+            let (a, b) = (&regions[i], &regions[i + 1]);
+            let dpsi = psi_eq(b) - psi_eq(a);
+            let w_cm = (2.0 * p.mat.eps_r * EPS0 * dpsi.abs() / Q * (inv(a.net) + inv(b.net))).sqrt();
+            // Log-scaled total width: visible across doping/bias decades.
+            let w = (0.30 + 0.16 * (w_cm * 1.0e4).max(1.0e-3).log10())
+                .clamp(0.08, 0.7 * width_of(i).min(width_of(i + 1)));
+            let share = if a.net == 0.0 {
+                0.0
+            } else {
+                (inv(a.net) / (inv(a.net) + inv(b.net))).clamp(0.1, 0.9)
+            };
+            Junction {
+                x: a.end,
+                left: a.end - w * share,
+                right: a.end + w * (1.0 - share),
+                dpsi,
+                emax: 2.0 * dpsi.abs() / w_cm.max(1.0e-9),
+                bias: if b.net > 0.0 { a.v - b.v } else { b.v - a.v },
+            }
+        })
+        .collect();
+
+    // Electron injection efficiency of a diode (sets Jn/J at the junction).
+    let (jn, jp) = (
+        p.mat.mobility_n(t_k, p.na) / (2.0e-3 * p.na),
+        p.mat.mobility_p(t_k, p.nd) / (1.0e-3 * p.nd),
+    );
+    let inj_n = jn / (jn + jp);
+
+    for i in 0..out.x.len() {
         let x = out.x[i];
-        // smooth each metallurgical junction over a few grid points
-        let blend = |a: f64, b: f64, j: f64| {
-            let s = smoothstep(j - 0.03, j + 0.03, x);
-            a * (1.0 - s) + b * s
-        };
-        out.doping[i] = if x < j1 {
-            d_left
-        } else if x < j2 {
-            blend(d_left, d_mid, j1)
-        } else if x < j3 {
-            blend(d_mid, d_right, j2)
+        let r = regions.iter().position(|r| x <= r.end).unwrap_or(regions.len() - 1);
+        let reg = &regions[r];
+        out.doping[i] = reg.net.signum() * reg.net.abs().max(1.0).log10();
+        out.phi[i] = psi_eq(reg);
+        let in_junction = junctions
+            .iter()
+            .enumerate()
+            .find(|(_, j)| x > j.left && x < j.right);
+        if let Some((ji, j)) = in_junction {
+            let total = j.right - j.left;
+            let psi_l = psi_eq(&regions[ji]);
+            // Parabolic step with matched slope at the metallurgical junction.
+            out.phi[i] = if x < j.x {
+                psi_l + j.dpsi * (x - j.left).powi(2) / (total * (j.x - j.left))
+            } else {
+                psi_l + j.dpsi * (1.0 - (j.right - x).powi(2) / (total * (j.right - j.x)))
+            };
+            out.efield[i] = j.emax / 1.0e3
+                * if x < j.x { (x - j.left) / (j.x - j.left) } else { (j.right - x) / (j.right - j.x) };
+            let (v_p, v_n) = if regions[ji + 1].net > 0.0 {
+                (regions[ji].v, regions[ji + 1].v)
+            } else {
+                (regions[ji + 1].v, regions[ji].v)
+            };
+            ln_n[i] = ni.ln() + (out.phi[i] - v_n) / vt;
+            ln_p[i] = ni.ln() + (v_p - out.phi[i]) / vt;
+            // Schottky: majority-carrier contact, holes stay in equilibrium.
+            if device == Device::Schottky {
+                ln_p[i] = 2.0 * ni.ln() - ln_n[i];
+            }
+        } else if reg.net == 0.0 {
+            ln_n[i] = 21.0 * std::f64::consts::LN_10;
+            ln_p[i] = 2.0 * ni.ln() - ln_n[i];
         } else {
-            blend(d_right, d_far, j3)
-        };
-        if x >= j1 && x < j1 + 0.03 {
-            // keep the step readable
+            // Quasi-neutral: minority excess decays from each junction edge
+            // (straight line across a base bounded by two junctions).
+            let left = if r > 0 { Some(&junctions[r - 1]) } else { None };
+            let right = junctions.get(r);
+            let boost = |j: &Junction| {
+                if device == Device::Schottky { 1.0 } else { (j.bias / vt).min(300.0).exp() }
+            };
+            let (factor, bias) = match (left, right) {
+                (Some(l), Some(rj)) => {
+                    let u = (x - l.right) / (rj.left - l.right).max(1.0e-6);
+                    (boost(l) * (1.0 - u) + boost(rj) * u, l.bias.min(rj.bias))
+                }
+                (Some(l), None) => (1.0 + (boost(l) - 1.0) * (-(x - l.right) / 0.3).exp(), l.bias),
+                (None, Some(rj)) => (1.0 + (boost(rj) - 1.0) * (-(rj.left - x) / 0.3).exp(), rj.bias),
+                (None, None) => (1.0, 0.0),
+            };
+            let ln_factor = if factor > 1.0e-290 { factor.ln() } else { bias / vt };
+            let ln_maj = reg.net.abs().ln();
+            let ln_min = (2.0 * ni.ln() - ln_maj + ln_factor).min(ln_maj);
+            if reg.net > 0.0 {
+                ln_n[i] = ln_maj;
+                ln_p[i] = ln_min;
+            } else {
+                ln_p[i] = ln_maj;
+                ln_n[i] = ln_min;
+            }
+            if device == Device::Igbt && r == 1 && cur.alpha > 0.05 {
+                // Conductivity modulation: the on-state drift region holds
+                // an electron-hole plasma far above its light doping.
+                let plasma = (14.0 + 2.5 * cur.alpha) * std::f64::consts::LN_10;
+                ln_n[i] = ln_n[i].max(plasma);
+                ln_p[i] = ln_p[i].max(plasma);
+            }
         }
-
-        // Electrostatic potential: band bending at each junction, total
-        // drop set by bias. Forward bias flattens, reverse steepens.
-        let phi = match device {
-            Device::Mosfet | Device::Jfet => {
-                // Channel potential rises source->drain, pinching at drain.
-                let s = smoothstep(-0.45, 0.45, x);
-                v.max(0.0) * s.powf(1.4)
-            }
-            Device::Bjt => {
-                let vbe = input.v_ctrl;
-                -vbe * smoothstep(j1 - w_vis, j1 + w_vis, x)
-                    + (v - vbe) * smoothstep(j2 - w_vis, j2 + w_vis, x)
-            }
-            Device::Scr | Device::Igbt => {
-                // Blocking voltage drops mainly across the middle junction
-                // (SCR centre junction / IGBT P-body–drift junction).
-                v.max(0.0) * (0.1 * smoothstep(j1 - w_vis, j1 + w_vis, x)
-                    + 0.8 * smoothstep(j2 - w_vis, j2 + w_vis, x)
-                    + 0.1 * smoothstep(j3 - w_vis, j3 + w_vis, x))
-            }
-            _ => {
-                let drop = (vbi - v).clamp(-1.0, 60.0);
-                -0.5 * drop + drop * smoothstep(j1 - w_vis, j1 + w_vis, x)
-            }
-        };
-        out.phi[i] = phi;
-        // Band edges follow -phi; Fermi level reference at 0 on the left.
-        let ec0 = match device {
-            Device::Mosfet | Device::Jfet => {
-                // Gate pulls the channel bands down when inverted.
-                let inv = cur.alpha;
-                let channel = smoothstep(-0.5, -0.35, x) * (1.0 - smoothstep(0.35, 0.5, x));
-                eg * 0.5 - phi - inv * eg * 0.55 * channel
-            }
-            _ => eg * 0.5 - phi,
-        };
-        out.ec[i] = ec0;
-        out.ev[i] = ec0 - eg;
-        // Quasi-Fermi levels split by the applied bias across the device.
-        let split = match device {
-            Device::Bjt => input.v_ctrl,
-            Device::Mosfet | Device::Jfet | Device::Igbt => v.max(0.0),
-            _ => v,
-        };
-        let s = smoothstep(j1 - w_vis, j1 + w_vis, x);
-        out.efn[i] = -split * s;
-        out.efp[i] = -split * s * 0.15;
-
-        // Carrier concentrations: majority carriers sit at the local doping
-        // level; minority carriers are ni^2/majority in equilibrium, raised
-        // by injection exp(V_junction/Vt) near the junction and decaying
-        // away from it (diffusion tail). Inside the depletion zone both
-        // densities collapse toward ni (mobile carriers swept out, fixed
-        // ionised dopants remain).
-        let dop = out.doping[i]; // signed log10 |N|
-        let maj = 10f64.powf(dop.abs());
-        let v_inj = match device {
-            Device::Bjt => input.v_ctrl,
-            Device::Mosfet | Device::Jfet | Device::Igbt => 0.0,
-            // A blocking SCR injects nothing (centre junction reverse);
-            // only the latched state floods the middle regions.
-            Device::Scr => if cur.regime == 5 { 0.8 } else { 0.0 },
-            _ => v,
-        };
-        let dist_j = (x - j1).abs().min((x - j2).abs()).min((x - j3).abs());
-        let inj = ((v_inj / vt).clamp(-20.0, 30.0)).exp() * (-dist_j / 0.35).exp()
-            + (-dist_j / 0.35).exp() * 0.0;
-        let minority = (ni * ni / maj) * (1.0 + inj);
-        let (mut n_conc, mut p_conc) = if dop < 0.0 {
-            (minority, maj) // P region: holes majority
-        } else if dop > 0.0 {
-            (maj, minority) // N region: electrons majority
-        } else {
-            (ni, ni) // metal / undoped
-        };
-        // Depletion emptying near junction(s), stronger in reverse bias.
-        let dep_strength = if v < 0.0 { 0.97 } else { 0.85 };
-        let dep = dep_strength * (-(dist_j / w_vis.max(0.03)).powi(2)).exp();
-        n_conc = 10f64.powf(n_conc.max(1.0).log10() * (1.0 - dep) + ni.max(1.0).log10() * dep);
-        p_conc = 10f64.powf(p_conc.max(1.0).log10() * (1.0 - dep) + ni.max(1.0).log10() * dep);
-        out.logn[i] = n_conc.clamp(1.0, 1.0e21).log10();
-        out.logp[i] = p_conc.clamp(1.0, 1.0e21).log10();
-        if device == Device::Mosfet && x > -0.45 && x < 0.45 {
-            // Inversion-layer electrons along the channel surface.
-            let q_inv = cur.alpha * (1.0 - 0.75 * smoothstep(-0.45, 0.45, x)
-                * (v.max(0.0) / (input.v_ctrl - p.era.vth).max(0.1)).min(1.0));
-            out.logn[i] = (14.0 + 5.0 * q_inv).max(out.logn[i]);
-        }
-        if device == Device::Bjt && x > j1 && x < j2 {
-            // Minority electrons diffusing across the base: near-linear
-            // gradient is the whole secret of transistor action.
-            let inj = ((input.v_ctrl / vt).clamp(0.0, 40.0)).exp() * ni * ni / p.na;
-            let frac = (x - j1) / (j2 - j1);
-            out.logn[i] = (inj * (1.0 - frac) + ni).clamp(1.0, 1.0e21).log10();
-            out.logp[i] = p.na.log10();
-        }
-
-        if device == Device::Igbt && x > j1 && x < j2 && cur.alpha > 0.05 {
-            // Conductivity modulation: the on-state drift region is flooded
-            // with an electron-hole plasma far above its light doping.
-            let plasma = 14.0 + 2.5 * cur.alpha;
-            out.logn[i] = out.logn[i].max(plasma);
-            out.logp[i] = out.logp[i].max(plasma - 0.2);
-        }
-
-        // Electric field: peak inside depletion region(s).
-        let gauss = |c: f64| (-((x - c) / w_vis.max(0.03)).powi(2)).exp();
-        let e = match device {
-            Device::Bjt => emax * (0.5 * gauss(j1) + gauss(j2)) / 1.0e3,
-            Device::Scr | Device::Igbt => {
-                emax * (0.3 * gauss(j1) + gauss(j2) + 0.3 * gauss(j3)) / 1.0e3
-            }
-            Device::Mosfet | Device::Jfet => {
-                // Lateral field peaks at the drain pinch-off point.
-                let e_lat = v.max(0.0) / (p.era.feature_um * 1.0e-4) / 1.0e3;
-                e_lat * (0.15 + gauss(0.45))
-            }
-            _ => emax * gauss(j1) / 1.0e3,
-        };
-        out.efield[i] = e;
-
-        // Electron share of current: majority carrier of each region,
-        // converting across junctions (recombination/injection).
         out.jn_frac[i] = match device {
-            Device::Schottky | Device::Mosfet | Device::Jfet => 0.97,
-            Device::Bjt => 0.92,
-            Device::Igbt => 0.55,
+            Device::Schottky => 0.99,
+            Device::Bjt => 0.97,
+            Device::Igbt => 0.6,
             Device::Scr => 0.5,
             _ => {
-                let f_n = p.na / (p.na + p.nd); // injection efficiency into p side
-                0.15 + 0.7 * smoothstep(j1 - 0.25, j1 + 0.25, x) * f_n.max(0.3)
+                // Minority current recombines away from the junction, so
+                // each contact ends up carrying majority carriers only.
+                let j = &junctions[0];
+                if x < j.left {
+                    inj_n * (-(j.left - x) / 0.3).exp()
+                } else if x > j.right {
+                    1.0 - (1.0 - inj_n) * (-(x - j.right) / 0.3).exp()
+                } else {
+                    inj_n
+                }
             }
         }
-        .clamp(0.02, 0.99);
+        .clamp(0.01, 0.99);
+    }
+}
+
+/// Source-to-drain cut along the channel surface of a MOSFET / JFET.
+fn channel_profile(
+    input: &Input, p: &Params, t_k: f64, cur: &Currents, out: &mut Output,
+    ln_n: &mut [f64], ln_p: &mut [f64],
+) {
+    let device = Device::from_id(input.device);
+    let vt = thermal_voltage(t_k);
+    let ni = p.mat.ni(t_k);
+    let vds = input.v_main.max(0.0);
+    let (j1, j2) = (-1.0 / 3.0, 1.0 / 3.0);
+    let ln_nsd = p.nd.ln();
+    let mos = mos_bias(input, p, t_k, input.v_ctrl, vds);
+    let t_inv = 3.0e-7; // inversion-layer thickness, cm
+    let n_floor = cur.i_main.abs() / (Q * mos.w_cm * t_inv * p.mat.vsat);
+    let n_ch = 1.0e16 * 10f64.powf(input.doping_scale.clamp(-1.5, 1.5)) * p.era.doping_mult;
+    // Local channel potential V(u) and electron density n(u), u = 0..1.
+    let channel = |u: f64| -> (f64, f64) {
+        if device == Device::Mosfet {
+            // Constant current along the channel: q^2 falls linearly.
+            let q = (mos.qf * mos.qf - u * (mos.qf * mos.qf - mos.qr * mos.qr)).max(1.0e-60).sqrt();
+            let ln_em1 = if q > 40.0 { q } else { q.exp_m1().ln() };
+            let n_inv = mos.cox * 2.0 * MOS_N * vt * q / (Q * t_inv);
+            ((mos.vp - 2.0 * vt * ln_em1).clamp(0.0, vds), n_inv.max(n_floor).max(1.0))
+        } else {
+            let v_sat = (input.v_ctrl - JFET_VP).max(0.0);
+            let v = vds.min(v_sat) * u.powf(1.5);
+            let vbi = 0.8;
+            let open = 1.0 - ((vbi - input.v_ctrl + v).max(0.0) / (vbi - JFET_VP)).sqrt();
+            (v, n_ch * open.max(1.0e-3))
+        }
+    };
+    let v_end = channel(1.0).0;
+    // Pinch-off region length: sqrt(3 tox xj), xj ~ 0.3 L.
+    let l_pinch = (3.0 * p.era.tox_nm * 1.0e-7 * 0.3 * mos.l_cm).sqrt();
+    for i in 0..out.x.len() {
+        let x = out.x[i];
+        let u = ((x - j1) / (j2 - j1)).clamp(0.0, 1.0);
+        let (v, nc) = channel(u);
+        // Channel blended into the N+ source / drain over a few points.
+        let w_s = 1.0 - smoothstep(j1 - 0.04, j1 + 0.04, x);
+        let w_d = smoothstep(j2 - 0.04, j2 + 0.04, x);
+        let mix = |s: f64, c: f64, d: f64| s * w_s + d * w_d + c * (1.0 - w_s - w_d);
+        ln_n[i] = mix(ln_nsd, nc.ln(), ln_nsd);
+        let v_n = mix(0.0, v, vds);
+        out.phi[i] = v_n + vt * (ln_n[i] - ni.ln());
+        // Body holes sit at the grounded body potential.
+        ln_p[i] = ni.ln() - out.phi[i] / vt;
+        out.doping[i] = if x > j1 && x < j2 {
+            if device == Device::Mosfet { -p.na.log10() } else { n_ch.log10() }
+        } else {
+            p.nd.log10()
+        };
+        let dv_du = if u > 0.0 && u < 1.0 {
+            (channel((u + 0.01).min(1.0)).0 - channel((u - 0.01).max(0.0)).0) / 0.02
+        } else {
+            0.0
+        };
+        let e_channel = dv_du / mos.l_cm;
+        let e_pinch = (vds - v_end) / l_pinch * (-((x - j2) / 0.05).powi(2)).exp();
+        out.efield[i] = (e_channel.max(0.0) + e_pinch.max(0.0)) / 1.0e3;
+        out.jn_frac[i] = 0.99;
     }
 }
 
 fn build_iv(input: &Input, p: &Params, t_k: f64, out: &mut Output) {
     let device = Device::from_id(input.device);
-    let (vmin, _vmax, _, _) = device.bias_ranges();
-    // Focus the sweep where the action is, but keep breakdown reachable.
-    let (lo, hi) = match device {
-        Device::PnDiode | Device::Schottky => ((-p.vbr * 1.05).max(vmin), (p.mat.eg300 + 0.9).clamp(1.1, 4.5)),
-        Device::Zener => (-p.vz * 1.6, 1.1),
-        Device::LedSolar => (-6.0, (p.mat.eg300 + 0.9).min(4.5)),
-        Device::Tunnel => (-0.6, 1.0),
-        Device::Bjt => (0.0, (p.vbr * 1.05).min(30.0)),
-        Device::Mosfet => (0.0, (p.vbr * 1.6).clamp(2.0, 12.0)),
+    // Focus the sweep where the action is, keep breakdown reachable and
+    // always include the operating point.
+    let (lo, hi): (f64, f64) = match device {
+        Device::PnDiode | Device::Schottky => (-p.vbr * 1.05, (p.mat.eg300 + 0.4).clamp(1.1, 4.5)),
+        Device::Zener => (-p.vz * 1.3, (p.mat.eg300 + 0.2).clamp(1.1, 4.5)),
+        Device::LedSolar => (-p.vbr.min(6.0), (p.mat.eg300 + 0.9).min(4.5)),
+        Device::Tunnel => (-0.3, (0.9 * p.mat.eg300).clamp(0.5, 3.0)),
+        Device::Bjt => (0.0, (p.vbr * 1.02).min(30.0)),
+        Device::Mosfet => (0.0, p.vbr * 1.05),
         Device::Jfet => (0.0, 20.0),
         Device::Igbt | Device::Scr => (0.0, 60.0),
     };
+    let lo = if input.v_main < lo { input.v_main * 1.05 } else { lo };
+    let hi = if input.v_main > hi { input.v_main * 1.05 } else { hi };
     out.iv_vmin = lo;
     out.iv_vmax = hi;
-    out.iv_v = Vec::with_capacity(N_IV);
-    out.iv_i = Vec::with_capacity(N_IV);
-    for i in 0..N_IV {
-        // Slightly denser sampling near zero via signed sqrt mapping.
-        let u = i as f64 / (N_IV - 1) as f64;
-        let v = lo + (hi - lo) * u;
-        let mut inp = *input;
-        inp.v_main = v;
-        out.iv_v.push(v);
-        out.iv_i.push(currents(&inp, p, t_k).i_main);
-    }
+    // Diodes: 40 % of the samples in reverse, 60 % in the forward knee.
+    // Transistors: quadratic spacing resolves the knee near V = 0.
+    let n_rev = if lo < 0.0 { (N_IV - 1) * 2 / 5 } else { 0 };
+    out.iv_v = (0..N_IV)
+        .map(|i| {
+            if i < n_rev {
+                lo * (1.0 - i as f64 / n_rev as f64)
+            } else {
+                let u = (i - n_rev) as f64 / (N_IV - 1 - n_rev) as f64;
+                hi * if lo < 0.0 { u } else { u * u }
+            }
+        })
+        .collect();
+    out.iv_i = out
+        .iv_v
+        .iter()
+        .map(|&v| currents(&Input { v_main: v, ..*input }, p, t_k).i_main)
+        .collect();
 }
 
-fn build_transient(input: &Input, p: &Params, out: &mut Output) {
-    let device = Device::from_id(input.device);
-    // Normalised square-wave drive; output shows delay, storage / tail,
-    // and (for PN diodes) reverse-recovery undershoot.
-    let tau = (out.delay_ns / (out.delay_ns + out.storage_ns + 1.0)).clamp(0.01, 0.4);
-    let storage = (out.storage_ns / (out.delay_ns + out.storage_ns + 1.0)).clamp(0.0, 0.45);
-    out.tran_t = Vec::with_capacity(N_TRAN);
-    out.tran_in = Vec::with_capacity(N_TRAN);
-    out.tran_out = Vec::with_capacity(N_TRAN);
-    for i in 0..N_TRAN {
-        let t = i as f64 / (N_TRAN - 1) as f64;
-        let drive = if t < 0.18 {
-            0.0
-        } else if t < 0.58 {
-            1.0
-        } else {
-            0.0
-        };
-        let y = if t < 0.18 {
-            0.0
-        } else if t < 0.58 {
-            1.0 - (-(t - 0.18) / tau.max(0.01)).exp()
-        } else {
-            let t_off = t - 0.58;
-            if t_off < storage * 0.5 {
-                1.0 // stored charge / tail current holds it on
+/// Response to a square drive pulse in real time (tran_window_ns). Shapes:
+/// BJT storage delay, diode reverse-recovery plateau, IGBT tail current,
+/// SCR staying latched until commutated.
+fn build_transient(device: Device, out: &mut Output) {
+    let (tau, ts) = (out.delay_ns, out.storage_ns);
+    let phase = (6.0 * tau).max(1.0e-3); // turn-on settles in 6 tau
+    let window = (1.2 * phase + 1.6 * ts + 6.0 * tau).max(1.0e-3) * 1.25;
+    let (t_on, t_off) = (0.08, 0.08 + (1.2 * phase / window).max(0.25));
+    out.tran_window_ns = window;
+    let decay = |t_ns: f64, tau_ns: f64| (-(t_ns.max(0.0) / tau_ns.max(1.0e-9))).exp();
+    out.tran_t = (0..N_TRAN).map(|i| i as f64 / (N_TRAN - 1) as f64).collect();
+    out.tran_in = out.tran_t.iter().map(|&t| f64::from(t >= t_on && t < t_off)).collect();
+    out.tran_out = out
+        .tran_t
+        .iter()
+        .map(|&t| {
+            if t < t_on {
+                0.0
+            } else if t < t_off {
+                1.0 - decay((t - t_on) * window, tau)
             } else {
-                let decay = (-(t_off - storage * 0.5) / tau.max(0.01)).exp();
-                let undershoot = match device {
+                let dt = (t - t_off) * window;
+                match device {
                     Device::PnDiode | Device::Zener | Device::LedSolar => {
-                        -0.35 * (-((t_off - storage * 0.5 - 0.05) / 0.04).powi(2)).exp()
+                        // Current reverses at once and is carried by stored
+                        // charge until that is gone, then the junction recovers.
+                        if dt < 0.6 * ts { -0.35 } else { -0.35 * decay(dt - 0.6 * ts, 0.15 * ts + tau) }
                     }
-                    _ => 0.0,
-                };
-                decay + undershoot
+                    // Channel current stops, stored plasma recombines slowly.
+                    Device::Igbt => 0.75 * decay(dt, tau) + 0.25 * decay(dt, 0.4 * ts),
+                    Device::Bjt | Device::Scr => decay(dt - 0.6 * ts, tau + 0.08 * ts),
+                    _ => decay(dt, tau),
+                }
             }
-        };
-        let _ = p;
-        out.tran_t.push(t);
-        out.tran_in.push(drive);
-        out.tran_out.push(y.clamp(-0.5, 1.05));
-    }
+        })
+        .collect();
 }
 
 /// Validation anchors: (name, model value, reference value, tolerance rel.)
@@ -1342,6 +1596,8 @@ pub fn validate() -> Vec<(&'static str, f64, f64, f64)> {
         0.01,
     ));
     rows.push(("Si ni at 300 K (cm^-3)", SI.ni(300.0), 1.0e10, 0.01));
+    rows.push(("Si ni at 400 K (cm^-3)", SI.ni(400.0), 5.0e12, 0.25));
+    rows.push(("Si one-sun photocurrent (mA/cm^2)", 1.0e3 * sun_photocurrent(1.12), 41.0, 0.1));
     rows.push(("Ge ni at 300 K (cm^-3)", GE.ni(300.0), 2.4e13, 0.01));
     // Diode forward drop at ~1 mA for the default Si diode.
     let mut d = base;
@@ -1423,7 +1679,7 @@ pub fn flatten(out: &Output) -> Vec<f64> {
         out.ideality, out.temp_eff_k, out.iv_vmin, out.iv_vmax,
         out.charge_pc, out.e_switch_pj, out.efficiency_pct, out.imax_a,
         out.pmax_w, out.j_a_cm2, out.subthreshold_mv_dec,
-        out.early_or_lambda, out.holding_a,
+        out.early_or_lambda, out.holding_a, out.tran_window_ns,
     ];
     v[..header.len()].copy_from_slice(&header);
     for arr in [

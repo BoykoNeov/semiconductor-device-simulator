@@ -13,5 +13,6 @@ html = pathlib.Path("src/ui.html").read_text()
 assert "__WASM_B64__" in html
 out = html.replace("__WASM_B64__", base64.b64encode(wasm).decode())
 pathlib.Path("web/index.html").write_text(out)
+pathlib.Path("index.html").write_text(out)  # served by GitHub Pages
 print(f"web/index.html written ({len(out)//1024} KB, wasm {len(wasm)//1024} KB)")
 PY

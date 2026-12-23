@@ -1,2 +1,3 @@
 /target
 *.exe
+/web/semiconductor.wasm
